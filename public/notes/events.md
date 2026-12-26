@@ -34,7 +34,7 @@ Or this for spot struggle (similar for dueling, just a different type):
 }
 ```
 
-The raw event data can be browsed at the bottom of the [/racedata](/hakuraku/#/racedata) page when a race has been loaded.
+The raw event data can be browsed at the bottom of the [/racedata](/racedata) page when a race has been loaded.
 
 ## Params
 
@@ -54,6 +54,6 @@ Using the `COMPETE_TOP` example above, the parameter `7` is the bitmask `0000001
 
 ## Quirks
 
-All `SKILL` events that happen at `frameTime 0` have `-1` as their duration, so we can't rely on it for skills like Early Lead/Groundwork. [/racedata](/hakuraku/#/racedata) calculates skill durations manually due to this.
+All `SKILL` events that happen at `frameTime 0` have `-1` as their duration, so we can't rely on it for skills like Early Lead/Groundwork. [/racedata](/racedata) calculates skill durations manually due to this.
 
 For skills with multiple effects like Keen Eye, the target bitmask is only provided for effect 1. This is why in-game, Keen Eye does not cause the purple debuff particle effect a skill like Dominator has - the client only knows that the user healed her HP, not who was debuffed.

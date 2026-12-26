@@ -18,6 +18,7 @@ export type StyleRepEntry = {
     cardId: number;
     charaId: number;
     charaName: string;
+    outfit?: string;
     wins: number;
     appearances: number;
     players?: number;
@@ -41,7 +42,7 @@ type StyleRepSelection = {
 
 type StyleRepMetricMode = "team" | "personal";
 
-export function StyleRepsPanel({ cmId, courseId, apiBase, apiMode, styleReps, characterTeamRates, skillStats, strategyColors, onViewReplays, onSelectRepresentative, useAdjustedRates = true, showPlayers = false, playerCountLabel = "Players", playerCountDescription = "Distinct players with at least one simulated team containing this Uma in this style. Each player is counted once." }: {
+export function StyleRepsPanel({ cmId, courseId, apiBase, apiMode, styleReps, characterTeamRates, skillStats, strategyColors, onViewReplays, onSelectRepresentative, useAdjustedRates = true, showPlayers = false, playerCountLabel = "Players", playerCountDescription = "Unique players with at least one team containing this uma in this style." }: {
     cmId?: string | null;
     courseId?: number;
     apiBase?: string;
@@ -237,7 +238,7 @@ export function StyleRepsPanel({ cmId, courseId, apiBase, apiMode, styleReps, ch
                     }
                 } : undefined}
             >
-                <div className="sa-reps-portrait" title={entry.charaName} style={{ border: `1px solid ${color}` }}>
+                <div className="sa-reps-portrait" title={entry.outfit ? `${entry.charaName} (${entry.outfit})` : entry.charaName} style={{ border: `1px solid ${color}` }}>
                     {src && (
                         <img
                             src={src}
@@ -246,14 +247,16 @@ export function StyleRepsPanel({ cmId, courseId, apiBase, apiMode, styleReps, ch
                         />
                     )}
                 </div>
-                <span className="sa-reps-name" title={entry.charaName}>{entry.charaName}</span>
+                <span className="sa-reps-name" title={entry.outfit ? `${entry.charaName} (${entry.outfit})` : entry.charaName}>
+                    {entry.charaName}
+                </span>
                 {metricMode === "team" ? (
                     <div className="sa-reps-stats sa-reps-stats--team-summary">
                         <span
                             className="sa-adj-pct sa-reps-stat sa-reps-sort-stat"
                             title={useAdjustedRates
-                                ? `Adjusted team win rate for teams featuring this Uma: ${((entry.teamBayesianWinRate ?? 0) * 100).toFixed(1)}%, raw ${((entry.teamWinRate ?? 0) * 100).toFixed(1)}%, team wins ${entry.teamWins ?? 0}, team appearances ${entry.teamAppearances ?? 0}`
-                                : `Team win rate for teams featuring this Uma: ${((entry.teamWinRate ?? 0) * 100).toFixed(1)}%, team wins ${entry.teamWins ?? 0}, team appearances ${entry.teamAppearances ?? 0}`}
+                                ? `Adjusted team win rate for teams featuring this uma: ${((entry.teamBayesianWinRate ?? 0) * 100).toFixed(1)}%, raw ${((entry.teamWinRate ?? 0) * 100).toFixed(1)}%, team wins ${entry.teamWins ?? 0}, team appearances ${entry.teamAppearances ?? 0}`
+                                : `Team win rate for teams featuring this uma: ${((entry.teamWinRate ?? 0) * 100).toFixed(1)}%, team wins ${entry.teamWins ?? 0}, team appearances ${entry.teamAppearances ?? 0}`}
                         >
                             {((displayedTeamRate ?? 0) * 100).toFixed(1)}%
                         </span>
@@ -281,11 +284,11 @@ export function StyleRepsPanel({ cmId, courseId, apiBase, apiMode, styleReps, ch
                         </span>
                         <span
                             className="sa-adj-pct sa-reps-stat"
-                            title={`Team win rate for teams featuring this Uma: ${((entry.teamWinRate ?? 0) * 100).toFixed(1)}%, team wins ${entry.teamWins ?? 0}, team appearances ${entry.teamAppearances ?? 0}`}
+                            title={`Team win rate for teams featuring this uma: ${((entry.teamWinRate ?? 0) * 100).toFixed(1)}%, team wins ${entry.teamWins ?? 0}, team appearances ${entry.teamAppearances ?? 0}`}
                         >
                             {((entry.teamWinRate ?? 0) * 100).toFixed(1)}%
                         </span>
-                        <span className="sa-raw-pct sa-reps-stat" title={showPlayers ? playerCountDescription : `${entry.appearances} runner appearances`}>
+                        <span className="sa-raw-pct sa-reps-stat" title={showPlayers ? playerCountDescription : `${entry.appearances} uma appearances`}>
                             {showPlayers ? (entry.players ?? 0).toLocaleString("en-US") : useAdjustedRates
                                 ? `${(entry.winRate * 100).toFixed(1)}% (${entry.appearances})`
                                 : entry.appearances.toLocaleString("en-US")}
@@ -322,7 +325,7 @@ export function StyleRepsPanel({ cmId, courseId, apiBase, apiMode, styleReps, ch
                                     <>
                                         <span className="sa-meta-adj sa-meta-adj--neutral" title={useAdjustedRates ? "Bayesian-adjusted own win rate" : "Observed own win rate"}>{useAdjustedRates ? "Adj Own win%" : "Own win%"}</span>
                                         <span className="sa-meta-adj sa-meta-adj--neutral" title="Raw team win rate">Team win%</span>
-                                        <span className="sa-meta-raw" title={showPlayers ? playerCountDescription : useAdjustedRates ? "Raw own win rate and samples" : "Runner appearances"}>{showPlayers ? playerCountLabel : useAdjustedRates ? "Raw Own win%" : "Appearances"}</span>
+                                        <span className="sa-meta-raw" title={showPlayers ? playerCountDescription : useAdjustedRates ? "Raw own win rate and samples" : "Uma appearances"}>{showPlayers ? playerCountLabel : useAdjustedRates ? "Raw Own win%" : "Appearances"}</span>
                                     </>
                                 )}
                             </span>

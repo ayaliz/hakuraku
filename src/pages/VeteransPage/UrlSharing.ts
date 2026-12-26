@@ -1,4 +1,5 @@
 import { Veteran } from "./types";
+import { getFactorIds } from "../../data/VeteransHelper";
 import type { AccountVeteranRosterResponse } from "../../auth/authShared";
 
 async function readError(res: Response): Promise<string> {
@@ -60,15 +61,7 @@ function toFactorInfoArray(factorIds: number[]): Veteran["factor_info_array"] {
     }));
 }
 
-function getFactorIds(source: { factor_id_array?: number[]; factor_info_array?: Array<{ factor_id: number }> }): number[] {
-    if (Array.isArray(source.factor_id_array)) return source.factor_id_array;
-    if (Array.isArray(source.factor_info_array)) {
-        return source.factor_info_array
-            .map(factor => factor.factor_id)
-            .filter(factorId => Number.isFinite(factorId));
-    }
-    return [];
-}
+
 
 function mapBorrowedSearchResultToVeteran(data: NewBorrowResponse): Veteran {
     const item = data.items?.[0];
@@ -185,7 +178,7 @@ function stripVeteran(v: Veteran) {
         succession_chara_array: (v.succession_chara_array ?? []).map(p => ({
             position_id: p.position_id,
             card_id: p.card_id,
-            factor_id_array: getFactorIds(p),
+            factor_id_array: getFactorIds(p, v.factor_extend_array, p.position_id),
             win_saddle_id_array: p.win_saddle_id_array ?? [],
         })),
     };

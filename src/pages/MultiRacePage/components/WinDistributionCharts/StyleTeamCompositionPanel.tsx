@@ -164,7 +164,7 @@ export function StyleTeamCompositionPanel({
                 <div className="sa-stcp-name">{label}</div>
                 <div className="sa-stcp-stats">
                     <span className="sa-adj-pct sa-stcp-stat" style={{ color: valueColor }}>{(displayedRate(e) * 100).toFixed(1)}%</span>
-                    <span className="sa-raw-pct sa-stcp-stat" title={playerCounts ? "Distinct players with at least one simulated team using this composition. Each player is counted once." : undefined}>
+                    <span className="sa-raw-pct sa-stcp-stat" title={playerCounts ? "Unique players with at least one team using this composition." : undefined}>
                         {playerCounts
                             ? (playerCounts[e.key] ?? 0).toLocaleString('en-US')
                             : useAdjustedRates

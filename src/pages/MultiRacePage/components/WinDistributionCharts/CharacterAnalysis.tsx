@@ -301,14 +301,14 @@ const CharacterAnalysis: React.FC<CharacterAnalysisProps> = ({
         return (
             <div
                 className="ca-score-summary-card"
-                title={`${Math.round(summary.average).toLocaleString()} average score across ${summary.count.toLocaleString()} samples`}
+                title={`${Math.round(summary.average).toLocaleString('en-US')} average score across ${summary.count.toLocaleString('en-US')} samples`}
             >
                 <div className="ca-score-summary-label">{label}</div>
                 <div className="ca-score-summary-value">
                     <img src={rankInfo.icon} alt={rankInfo.name} className="ca-score-summary-icon" />
-                    <span>{Math.round(summary.average).toLocaleString()}</span>
+                    <span>{Math.round(summary.average).toLocaleString('en-US')}</span>
                 </div>
-                <div className="ca-score-summary-meta">{summary.count.toLocaleString()} samples</div>
+                <div className="ca-score-summary-meta">{summary.count.toLocaleString('en-US')} samples</div>
             </div>
         );
     };
@@ -362,6 +362,7 @@ const CharacterAnalysis: React.FC<CharacterAnalysisProps> = ({
                 {!spectatorMode && (
                     <CharacterBreakdownPanel
                         title="Best Placing Opponent"
+                        tooltip="16.7% is average (1 in 6 opponents)."
                         rawWinsSlices={rawWinsOpp}
                         rawPopSlices={rawPop}
                         cmId={cmId}
@@ -389,7 +390,7 @@ const CharacterAnalysis: React.FC<CharacterAnalysisProps> = ({
                     Style Trio Synergy
                     <InfoTooltip
                         id="style-trio-synergy-info"
-                        tip="Highest win rate team compositions for a specific Uma."
+                        tip="Highest win rate team compositions for a specific uma."
                     />
                 </div>
                     <div className="syn-entity-row">
@@ -404,7 +405,7 @@ const CharacterAnalysis: React.FC<CharacterAnalysisProps> = ({
                     {overperformers.length === 0 && underperformers.length === 0 ? (
                         entityCompositionLoadingKeys.includes(effectiveEntityKey ?? "")
                             ? <div className="syn-no-data">Loading composition data...</div>
-                            : <div className="syn-no-data">{entityCompositionError ?? "No composition data for this entry."}</div>
+                            : <div className="syn-no-data">{entityCompositionError ?? "No composition data for this uma."}</div>
                     ) : (
                         <div className="syn-tables-row">
                             {overperformers.length > 0 && (

@@ -43,12 +43,12 @@ export function withSimulationGates(capture: unknown, gates?: readonly number[])
     if (!gates) return capture;
     const normalized = normalizeDetailedRaceCaptureForSimulation(capture) as Record<string, any>;
     const horses = getDetailedRaceCaptureHorses(normalized);
-    if (!horses) throw new Error("Race runners are unavailable for gate assignment.");
+    if (!horses) throw new Error("Race umas are unavailable for gate assignment.");
     validateSimulationGates(gates, horses.length);
     const response = (value: any) => value?._responseHorseData ?? value?.responseHorseData ?? value;
     const key = ["race_horse_data_array", "raceHorseDataArray", "<RaceHorse>k__BackingField", "raceHorse"]
         .find(key => Array.isArray(normalized[key]));
-    if (!key) throw new Error("Race runners are unavailable for gate assignment.");
+    if (!key) throw new Error("Race umas are unavailable for gate assignment.");
     const sorted = [...horses].sort((a, b) => Number(response(a).frame_order) - Number(response(b).frame_order));
     return { ...normalized, [key]: sorted.map((value, index) => {
         const horse = response(value);

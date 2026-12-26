@@ -3,6 +3,7 @@ type MarkLine1DDataItemOption = { xAxis?: number | string; name?: string; label?
 import GameDataLoader from "../../../data/GameDataLoader";
 import { clampRange } from "../RaceReplay.utils";
 import { SLOPE_UP_FILL, SLOPE_DOWN_FILL, SLOPE_DIAG_LINE, SLOPE_HALF_RATIO } from "../RaceReplay.constants";
+import { courseCornerNumber } from '../utils/courseCornerNumber';
 
 type AreaPair = [{ xAxis: number; yAxis: number }, { xAxis: number; yAxis: number }];
 
@@ -30,8 +31,8 @@ export function useCourseLayers(selectedTrackId: string | null, goalInX: number,
         const ordered = [...straightsSrc.map(s => ({ ...s, type: "straight" as const })), ...cornersSrc.map(s => ({ ...s, type: "corner" as const }))].sort((a, b) => a.start - b.start);
         let sc = 0, cc = 0;
         ordered.forEach(seg => {
-            if (seg.type === "straight") { sc++; const isFinal = seg.start === finalStraightStart; segMarkers.push({ xAxis: seg.start, name: isFinal ? "Final straight" : `Straight ${sc}`, lineStyle: { color: "#666", type: isFinal ? "solid" : "dashed" } }); }
-            else { cc++; const isFinal = seg.start === finalCornerStart; segMarkers.push({ xAxis: seg.start, name: isFinal ? "Final corner" : `Corner ${cc}`, lineStyle: { color: "#666", type: isFinal ? "solid" : "dashed" } }); }
+            if (seg.type === "straight") { sc++; const isFinal = seg.start === finalStraightStart; segMarkers.push({ xAxis: seg.start, name: `Straight ${sc}`, lineStyle: { color: "#666", type: isFinal ? "solid" : "dashed" } }); }
+            else { const number = courseCornerNumber(cc++, cornersSrc.length); const isFinal = seg.start === finalCornerStart; segMarkers.push({ xAxis: seg.start, name: `Corner ${number}`, lineStyle: { color: "#666", type: isFinal ? "solid" : "dashed" } }); }
         });
 
         (td.slopes ?? []).forEach((s: any) => { const [st, ed] = clampRange(goalInX, s.start, s.start + s.length); if (ed > st) slopeTriangles.push({ value: [st, ed, s.slope > 0 ? 1 : -1] }); });

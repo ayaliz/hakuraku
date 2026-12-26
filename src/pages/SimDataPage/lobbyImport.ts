@@ -46,7 +46,7 @@ export function parseLobbyImport(json: unknown, meta: Pick<SnapshotMeta, 'course
             return a === b ? 0 : a > b ? -1 : 1;
         })
         : parsed!.horseInfo;
-    if (!raw.length) throw new Error('No Umas found in this file.');
+    if (!raw.length) throw new Error('No umas found in this file.');
     const groups = new Map<string, Build[]>();
     const groupNames = new Map<string, Set<string>>();
     const runners = raw.map((input, index): Build => {
@@ -101,12 +101,14 @@ export function insertLobbyImport(teams: (Performer | null)[], draft: LobbyDraft
         return draft.customRunners[key] ? [] : [{ key, teamIndex }];
     }));
     const target = wholeTeam ? [0, 1, 2].map(teamIndex => slots.filter(slot => slot.teamIndex === teamIndex)).find(group => group.length === 3) : slots;
-    if (!runners.length || !target || target.length < runners.length || (wholeTeam && runners.length !== 3)) throw new Error(wholeTeam ? 'A completely empty team slot is needed to add a team.' : 'Not enough empty Uma slots in the lobby.');
+    if (!runners.length || !target || target.length < runners.length || (wholeTeam && runners.length !== 3)) throw new Error(wholeTeam ? 'A completely empty team slot is needed to add a team.' : 'Not enough empty uma slots in the lobby.');
     const edits = runners.map(runner => createLobbyRunnerEdit(runner)!);
     const next = { ...draft, customRunners: { ...draft.customRunners }, customRunnerOrigins: { ...draft.customRunnerOrigins }, customRunnerSourceKinds: { ...draft.customRunnerSourceKinds }, customRunnerSourceIds: { ...draft.customRunnerSourceIds }, customRunnerStyles: { ...draft.customRunnerStyles }, customRunnerScores: { ...draft.customRunnerScores } };
+    next.customRunnerTeamOrigins = { ...draft.customRunnerTeamOrigins };
     runners.forEach((runner, index) => {
         const key = target[index].key;
         next.customRunners[key] = edits[index];
+        delete next.customRunnerTeamOrigins![key];
         next.customRunnerOrigins[key] = structuredClone(runner);
         next.customRunnerSourceKinds[key] = 'file';
         next.customRunnerSourceIds[key] = runner.id;

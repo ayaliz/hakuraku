@@ -2,6 +2,7 @@ import React, { useState, useCallback, useMemo, useEffect } from "react";
 import { Alert, Nav, Spinner, Tab } from "react-bootstrap";
 import { useSearchParams } from "react-router-dom";
 import { ParsedRace, AggregatedStats } from "./types";
+import { parseRaceFileText } from "../../data/RaceJsonParser";
 import { parseRaceJson, aggregateStats, getGroundConditionLabel, getSeasonLabel, getTrackLabel, getWeatherLabel } from "./utils";
 import "./MultiRacePage.css";
 
@@ -201,14 +202,14 @@ const MultiRacePage: React.FC = () => {
         const newErrors: string[] = [];
 
         for (const file of files) {
-            if (!/\.json$/i.test(file.name)) {
-                newErrors.push(`${file.name}: Not a JSON file`);
+            if (!/\.(json|txt)$/i.test(file.name)) {
+                newErrors.push(`${file.name}: Not a .json or .txt file`);
                 continue;
             }
 
             try {
                 const text = await file.text();
-                const json = JSON.parse(text);
+                const json = parseRaceFileText(text);
                 const result = parseRaceJson(json, file.name);
 
                 if ("error" in result) {
@@ -391,7 +392,9 @@ const MultiRacePage: React.FC = () => {
         return `track-${filteredTrackGroups[0].groupKey}`;
     }, [filteredTrackGroups]);
 
-    const currentTab = activeTrackTab ?? defaultTrackTab;
+    const currentTab = activeTrackTab && filteredTrackGroups.some(g => `track-${g.groupKey}` === activeTrackTab)
+        ? activeTrackTab
+        : defaultTrackTab;
 
     return (
         <div className="multirace-container">
@@ -450,6 +453,7 @@ const MultiRacePage: React.FC = () => {
                         <Tab.Container
                             activeKey={currentTab ?? undefined}
                             onSelect={(key) => setActiveTrackTab(key as string)}
+                            mountOnEnter
                         >
                             <div className="analysis-tabs">
                                 <Nav variant="tabs">
@@ -468,7 +472,7 @@ const MultiRacePage: React.FC = () => {
                                     <Tab.Pane key={group.groupKey} eventKey={`track-${group.groupKey}`} transition={false}>
                                         <div className="hp-spurt-analysis-section">
                                             <div className="section-heading-row">
-                                                <h4 className="section-heading">Personal Uma analysis</h4>
+                                                <h4 className="section-heading">Personal uma analysis</h4>
                                                 <div className="multirace-analysis-controls">
                                                     <label className="multirace-survival-control">
                                                         <span>Full survival within</span>

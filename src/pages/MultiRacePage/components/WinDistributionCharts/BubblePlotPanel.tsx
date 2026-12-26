@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { createPortal } from "react-dom";
-import { STRATEGY_DISPLAY_ORDER, STRATEGY_NAMES, STYLE_POP_FILTER_OPTIONS, BAYES_UMA, BAYES_TEAM } from "./constants";
+import { STRATEGY_DISPLAY_ORDER, STRATEGY_NAMES, STRATEGY_SHORT_NAMES, STYLE_POP_FILTER_OPTIONS, BAYES_UMA, BAYES_TEAM } from "./constants";
 import { PieSlice } from "./types";
 import type { CharacterTeamRateRow } from "../../../../features/umalogs/model/panelData";
 import InfoTooltip from "./InfoTooltip";
@@ -205,7 +205,8 @@ export function BubblePlotPanel({ rawPopSlices = [], rawWinsSlices = [], strateg
                             type="button"
                         >
                             <span className="bp-style-chip-dot" />
-                            {STRATEGY_NAMES[strategyId]}
+                            <span className="bp-style-chip-full">{STRATEGY_NAMES[strategyId]}</span>
+                            <span className="bp-style-chip-short">{STRATEGY_SHORT_NAMES[strategyId] ?? STRATEGY_NAMES[strategyId]}</span>
                         </button>
                     );
                 })}
@@ -304,7 +305,16 @@ export function BubblePlotPanel({ rawPopSlices = [], rawWinsSlices = [], strateg
                     const cx = xScale(hoveredPoint.winRate);
                     const cy = yScale(hoveredPoint.teamWinRate);
                     const r = rScale(hoveredPoint.popPct);
-                    const TW = 220, TH = 112;
+                    const tooltipRows: [string, string][] = [
+                        ['Individual win', `${(hoveredPoint.winRate * 100).toFixed(1)}%`],
+                        ['Team win', `${(hoveredPoint.teamWinRate * 100).toFixed(1)}%`],
+                        ...(hoveredPoint.players !== undefined
+                            ? [['Players', hoveredPoint.players.toLocaleString('en-US')] as [string, string]]
+                            : []),
+                        ['Style share', hoveredPoint.stylePopPct > 0 && hoveredPoint.stylePopPct < .1
+                            ? '<0.1%' : `${hoveredPoint.stylePopPct.toFixed(1)}%`],
+                    ];
+                    const TW = 220, TH = 40 + tooltipRows.length * 18;
                     const aboveFits = cy - r - 8 - TH >= PAD.top;
                     const ty = Math.max(PAD.top, Math.min(aboveFits ? cy - r - 8 - TH : cy + r + 8, H - PAD.bottom - TH));
                     const txRaw = cx - TW / 2;
@@ -318,14 +328,7 @@ export function BubblePlotPanel({ rawPopSlices = [], rawWinsSlices = [], strateg
                                 {hoveredPoint.label} [{stratName}]
                             </text>
                             <line x1={tx + 12} x2={tx + TW - 12} y1={ty + 29} y2={ty + 29} stroke="#2d3748" />
-                            {[
-                                ['Individual win', `${(hoveredPoint.winRate * 100).toFixed(1)}%`],
-                                ['Team win', `${(hoveredPoint.teamWinRate * 100).toFixed(1)}%`],
-                                hoveredPoint.players !== undefined
-                                    ? ['Players', hoveredPoint.players.toLocaleString('en-US')]
-                                    : ['Corpus share', `${hoveredPoint.popPct.toFixed(1)}%`],
-                                ['Style share', `${hoveredPoint.stylePopPct.toFixed(1)}%`],
-                            ].map(([label, value], index) => <g key={label}>
+                            {tooltipRows.map(([label, value], index) => <g key={label}>
                                 <text x={tx + 12} y={ty + 45 + index * 18} fill="#a0aec0" fontSize={10}>{label}</text>
                                 <text x={tx + TW - 12} y={ty + 45 + index * 18} textAnchor="end" fill="#e2e8f0" fontSize={10}
                                     style={{ fontVariantNumeric: 'tabular-nums' }}>{value}</text>

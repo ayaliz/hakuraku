@@ -32,15 +32,26 @@ class _UMDatabaseWrapper {
         const controller = new AbortController();
         const timeoutId = window.setTimeout(() => controller.abort(), 10000);
         return fetch(import.meta.env.BASE_URL + 'data/umdb.binarypb.gz', { cache: 'no-cache', signal: controller.signal })
-            .then(response => {
+            .then(async response => {
             if (!response.ok) {
                 throw new Error(`Failed to fetch data/umdb.binarypb.gz (${response.status} ${response.statusText})`);
             }
-            return response.arrayBuffer();
+            if (typeof DecompressionStream !== 'undefined' && response.body) {
+                const fallback = response.clone();
+                try {
+                    const inflated = await new Response(response.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
+                    return new Uint8Array(inflated);
+                } catch {
+                    const buffer = await fallback.arrayBuffer();
+                    return pako.inflate(new Uint8Array(buffer));
+                }
+            }
+            const buffer = await response.arrayBuffer();
+            return pako.inflate(new Uint8Array(buffer));
         })
-            .then((response) => {
+            .then((bytes) => {
             window.clearTimeout(timeoutId);
-            this.umdb = fromBinary(UMDatabaseSchema, pako.inflate(new Uint8Array(response)));
+            this.umdb = fromBinary(UMDatabaseSchema, bytes);
             this.supportCardRaceBonusByLimitBreak = {};
 
             this.umdb.chara.forEach((chara) => this.charas[chara.id!] = chara);

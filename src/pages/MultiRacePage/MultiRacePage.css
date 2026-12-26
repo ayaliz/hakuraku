@@ -188,8 +188,8 @@
     border-spacing: 0;
 }
 
-.analysis-table thead th {
-    background: rgba(255, 255, 255, 0.05);
+.analysis-table > thead > tr > th {
+    background: #232a34;
     color: #e2e8f0;
     font-weight: 600;
     padding: 12px 15px;
@@ -197,13 +197,14 @@
     border-bottom: 2px solid rgba(255, 255, 255, 0.1);
     position: sticky;
     top: 0;
+    z-index: 2;
 }
 
-.analysis-table thead th:first-child {
+.analysis-table > thead > tr > th:first-child {
     border-radius: 8px 0 0 0;
 }
 
-.analysis-table thead th:last-child {
+.analysis-table > thead > tr > th:last-child {
     border-radius: 0 8px 0 0;
 }
 
@@ -966,6 +967,7 @@
 .swb-header {
     display: flex;
     align-items: center;
+    min-height: 19px; /* Reserve space for the Clear range button. */
     gap: 8px;
     font-size: 10px;
     font-weight: 600;
@@ -1105,126 +1107,6 @@
     flex: 1;
 }
 
-/* ChartDetailsModal table */
-.cdt-table {
-    width: 100%;
-    border-collapse: collapse;
-    font-size: 14px;
-    color: #e2e8f0;
-}
-
-.cdt-table th {
-    text-align: left;
-    padding: 8px 12px;
-    border-bottom: 1px solid #4a5568;
-    color: #a0aec0;
-    font-weight: 600;
-    white-space: nowrap;
-}
-
-.cdt-th-sortable {
-    cursor: pointer;
-    user-select: none;
-}
-
-.cdt-th-sortable:hover {
-    color: #e2e8f0;
-}
-
-.cdt-sort-indicator {
-    font-size: 10px;
-    opacity: 0.8;
-}
-
-.cdt-table td {
-    padding: 6px 12px;
-    border-bottom: 1px solid #2d3748;
-    vertical-align: middle;
-}
-
-.cdt-table tr:last-child td {
-    border-bottom: none;
-}
-
-.cdt-table tr:hover td {
-    background: rgba(255, 255, 255, 0.03);
-}
-
-.cdt-th-rank,
-.cdt-td-rank {
-    width: 32px;
-    text-align: center;
-    color: #718096;
-}
-
-.cdt-th-value,
-.cdt-td-value {
-    text-align: right;
-    white-space: nowrap;
-}
-
-.cdt-name-cell {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-}
-
-.cdt-portrait {
-    position: relative;
-    width: 40px;
-    height: 40px;
-    flex-shrink: 0;
-}
-
-.cdt-portrait-bg {
-    position: absolute;
-    top: 50%;
-    left: 50%;
-    transform: translate(-50%, -50%);
-    width: 35px;
-    height: 35px;
-    border-radius: 50%;
-    opacity: 0.8;
-}
-
-.cdt-portrait-img {
-    position: absolute;
-    top: 0;
-    left: 0;
-    width: 100%;
-    height: 100%;
-    object-fit: cover;
-    border-radius: 50%;
-}
-
-.cdt-portrait-fallback {
-    position: absolute;
-    top: 50%;
-    left: 50%;
-    transform: translate(-50%, -50%);
-    width: 32px;
-    height: 32px;
-    border-radius: 50%;
-}
-
-.cdt-label {
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-    max-width: 220px;
-}
-
-.cdt-value-main {
-    font-weight: 700;
-    color: #e2e8f0;
-}
-
-.cdt-value-pct {
-    font-size: 12px;
-    color: #718096;
-    margin-left: 4px;
-}
-
 /* ── SkillAnalysis controls ───────────────────────────────────────────────── */
 
 .skill-strategy-select {
@@ -1302,6 +1184,8 @@
     color: #e2e8f0;
     font-weight: 600;
 }
+
+.skill-style-proc-rate--unavailable strong { color: #718096; }
 
 .skill-style-proc-dot {
     border-radius: 50%;

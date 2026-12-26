@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
+    buildAuthoritativeModeEvents,
     getDetailedRaceReplacementError,
     getDetailedRaceWhatIfError,
     getUpstreamReplayValidationError,
@@ -19,6 +20,69 @@ function result(): DetailedRaceSimulationResponse {
     };
 }
 
+test('continuous race modes merge independently of overlapping flags and flag order', () => {
+    for (const flags of [
+        { spotStruggle: 1, positionKeepPaceUp: 2, dueling: 4 },
+        { dueling: 4, positionKeepPaceUp: 2, spotStruggle: 1 },
+    ]) {
+        const response = result();
+        response.annotations.flags = flags;
+        response.annotations.horses = [{ horseIndex: 0, worldTransformDistanceLoss: 0, spans: [
+            { startTime: 0, endTime: 1, mask: 1, phase: 0 },
+            { startTime: 1, endTime: 2, mask: 3, phase: 0 },
+            { startTime: 2, endTime: 3, mask: 7, phase: 0 },
+            { startTime: 3, endTime: 4, mask: 5, phase: 0 },
+            { startTime: 4, endTime: 5, mask: 1, phase: 0 },
+        ] }];
+        const original = structuredClone(response);
+        assert.deepEqual(buildAuthoritativeModeEvents(response)[0], [
+            { name: 'Spot Struggle', time: 0, duration: 5, phase: 0 },
+            { name: 'Pace Up', time: 1, duration: 2, phase: 0 },
+            { name: 'Dueling', time: 2, duration: 2, phase: 0 },
+        ]);
+        assert.deepEqual(response, original);
+    }
+});
+
+test('race-mode merging preserves real interruptions but only subdivides downhill at phase boundaries', () => {
+    const response = result();
+    response.annotations.flags = { spotStruggle: 1, downhill: 2 };
+    response.annotations.horses = [{ horseIndex: 0, worldTransformDistanceLoss: 0, spans: [
+        { startTime: 0, endTime: 1, mask: 3, phase: 1 },
+        { startTime: 1, endTime: 2, mask: 2, phase: 1 },
+        { startTime: 2, endTime: 3, mask: 3, phase: 1 },
+        { startTime: 3, endTime: 4, mask: 3, phase: 2 },
+    ] }];
+    const events = buildAuthoritativeModeEvents(response)[0];
+    assert.deepEqual(events.filter(event => event.name === 'Spot Struggle'), [
+        { name: 'Spot Struggle', time: 0, duration: 1, phase: 1 },
+        { name: 'Spot Struggle', time: 2, duration: 2, phase: 1 },
+    ]);
+    // Downhill phase subdivisions are used by the pre-late/late HP breakdown.
+    assert.deepEqual(events.filter(event => event.name === 'Downhill Mode'), [
+        { name: 'Downhill Mode', time: 0, duration: 3, phase: 1 },
+        { name: 'Downhill Mode', time: 3, duration: 1, phase: 2 },
+    ]);
+});
+
+test('race-mode merging tolerates timestamp rounding but never crosses horses', () => {
+    const response = result();
+    response.annotations.flags = { spotStruggle: 1 };
+    response.annotations.horses = [
+        { horseIndex: 0, worldTransformDistanceLoss: 0, spans: [
+            { startTime: 0, endTime: 1, mask: 1 },
+            { startTime: 1.000001, endTime: 2, mask: 1 },
+            { startTime: 2.1, endTime: 3, mask: 1 },
+        ] },
+        { horseIndex: 1, worldTransformDistanceLoss: 0, spans: [{ startTime: 3, endTime: 4, mask: 1 }] },
+    ];
+    const events = buildAuthoritativeModeEvents(response);
+    assert.equal(events[0].length, 2);
+    assert.equal(events[0][0].duration, 2);
+    assert.equal(events[1].length, 1);
+    assert.equal(events[1][0].time, 3);
+});
+
 test('unified validation distinguishes mismatch, unsupported and deliberate what-if runs', () => {
     const response = detailedResponse();
     assert.equal(getDetailedRaceReplacementError(replay(), replay(), { ...response, validation: { status: 'matched' } }, 42), null);
@@ -30,6 +94,31 @@ test('unified validation distinguishes mismatch, unsupported and deliberate what
         ...response, validation: { status: 'not_checked', reasons: [{ code: 'settings_override', message: 'Changed seed.' }] },
     }, 42), null);
     assert.equal(getUpstreamReplayValidationError(response), null);
+});
+
+test('accepts annotation mismatches only with explicit matching frames and results', () => {
+    const response = detailedResponse();
+    const validation = {
+        status: 'mismatch', framesMatch: true, resultsMatch: true,
+        reasons: [{ code: 'skill_span_mismatch', message: 'Observed active skill spans differ from recorded skill events.' }],
+    };
+    const accepted = { ...response, validation };
+    assert.equal(getUpstreamReplayValidationError(accepted), null);
+    assert.equal(getDetailedRaceReplacementError(replay(), replay(), accepted, 42), null);
+    // A broad upstream match must not bypass the local deterministic checks.
+    assert.match(getDetailedRaceReplacementError(replay(), replay([0, 1, 2], 0.5), accepted, 42) ?? '', /finish time/);
+    assert.match(getDetailedRaceReplacementError(replay(), replay(), accepted, 43) ?? '', /seed/);
+    for (const flags of [
+        { framesMatch: false, resultsMatch: true },
+        { framesMatch: true, resultsMatch: false },
+        { framesMatch: undefined, resultsMatch: true },
+        { framesMatch: true, resultsMatch: undefined },
+    ]) {
+        assert.match(getUpstreamReplayValidationError({ ...response, validation: { ...validation, ...flags } }) ?? '', /Replay does not match/);
+    }
+    assert.match(getUpstreamReplayValidationError({
+        ...response, validation: { ...validation, status: 'input_conflict' },
+    }) ?? '', /conflicting/);
 });
 
 test("reads incremental detailed-simulation status and result events", async () => {
@@ -206,7 +295,7 @@ test("rejects a detailed replay produced from a different race", () => {
     const wrongFinishGap = replay();
     wrongFinishGap.horseResult[1].finishDiffTime += 0.001;
     assert.match(getDetailedRaceReplacementError(recorded, wrongFinishGap, detailedResponse(), 42) ?? "", /finish gap/);
-    assert.match(getDetailedRaceReplacementError(recorded, replay([0, 1]), detailedResponse(42, 2), 42) ?? "", /runner field/);
+    assert.match(getDetailedRaceReplacementError(recorded, replay([0, 1]), detailedResponse(42, 2), 42) ?? "", /uma field/);
 });
 
 test("accepts a structurally valid different-seed what-if replay", () => {

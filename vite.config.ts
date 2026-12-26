@@ -51,14 +51,20 @@ export default defineConfig(async ({ mode, command }) => {
     return {
         plugins: [react(), serveGzRaw(), ...(skillPreview ? [skillPreview] : []), ...(localPreview ? [localPreview] : [])],
         base: env.VITE_BASE_PATH ?? '/',
+        optimizeDeps: { entries: ['index.html'] },
         server: {
             proxy: apiProxy,
             watch: {
                 ignored: [
+                    (path: string) => /\/(tmp|docs|scripts|services|public|assets|umdb|logs|\.git|\.wrangler)(\/|$)/.test(path.replace(/\\/g, '/')),
                     '**/.git/**',
                     '**/.wrangler/**',
                     '**/dist/**',
                     '**/logs/**',
+                    '**/tmp/**',
+                    '**/docs/**',
+                    '**/public/assets/**',
+                    '**/public/data/**',
                     '**/assets/races/**',
                     '**/umdb/**',
                     '**/__pycache__/**',
@@ -66,17 +72,22 @@ export default defineConfig(async ({ mode, command }) => {
             },
         },
         build: {
+            chunkSizeWarningLimit: 700,
             rollupOptions: {
                 output: {
-                    manualChunks: {
-                        echarts: ['echarts', 'echarts-for-react'],
-                        sqljs: ['sql.js'],
-                        codemirror: ['@uiw/react-codemirror', '@codemirror/lang-sql', '@codemirror/theme-one-dark'],
-                        markdown: ['react-markdown', 'rehype-katex', 'remark-gfm', 'remark-math', 'katex'],
+                    manualChunks(id) {
+                        if (id.includes('node_modules/react/') || id.includes('node_modules/react-dom/') || id.includes('node_modules/scheduler/') || id.includes('node_modules/react-router')) {
+                            return 'react-vendor';
+                        }
+                        if (id.includes('node_modules/echarts') || id.includes('node_modules/zrender')) {
+                            return 'echarts';
+                        }
+                        if (id.includes('node_modules/katex') || id.includes('node_modules/react-markdown') || id.includes('node_modules/remark-') || id.includes('node_modules/rehype-')) {
+                            return 'markdown';
+                        }
                     },
                 },
             },
         },
     };
 });
-

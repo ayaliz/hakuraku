@@ -34,8 +34,8 @@ test('Uma Breakdown ranks by players without using them as win-rate denominators
             playerCounts: { '1001_100101_1': 17, '1002_100201_1': 42 }, populationLabel: 'Players', shareLabel: 'Players',
         }));
         assert.match(markup, /Most used/);
-        assert.match(markup, />42 Players</);
-        assert.match(markup, />17 Players</);
+        assert.match(markup, />42 players</);
+        assert.match(markup, />17 players</);
         assert.match(markup, /10\.0%/);
         assert.ok(markup.indexOf('More players') < markup.indexOf('Fewer players'));
         assert.doesNotMatch(markup, /\(200000\)|\(100000\)|Corpus Share/);

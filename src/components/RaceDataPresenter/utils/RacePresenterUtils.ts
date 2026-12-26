@@ -1,16 +1,16 @@
 import { RaceSimulateData, RaceSimulateEventData_SimulateEventType, RaceSimulateHorseResultData } from "../../../data/race_data_pb";
 import * as UMDatabaseUtils from "../../../data/UMDatabaseUtils";
 
-export const unknownCharaTag = 'Unknown Chara / Mob';
+export const unknownCharaTag = 'Unknown uma / Mob';
 
 export const otherRaceEventLabels = new Map([
-    [RaceSimulateEventData_SimulateEventType.COMPETE_TOP, 'COMPETE_TOP'],
-    [RaceSimulateEventData_SimulateEventType.COMPETE_FIGHT, 'COMPETE_FIGHT'],
-    [RaceSimulateEventData_SimulateEventType.RELEASE_CONSERVE_POWER, 'RELEASE_CONSERVE_POWER'],
-    [RaceSimulateEventData_SimulateEventType.STAMINA_LIMIT_BREAK_BUFF, 'STAMINA_LIMIT_BREAK_BUFF'],
-    [RaceSimulateEventData_SimulateEventType.COMPETE_BEFORE_SPURT, 'COMPETE_BEFORE_SPURT'],
-    [RaceSimulateEventData_SimulateEventType.STAMINA_KEEP, 'STAMINA_KEEP'],
-    [RaceSimulateEventData_SimulateEventType.SECURE_LEAD, 'SECURE_LEAD'],
+    [RaceSimulateEventData_SimulateEventType.COMPETE_TOP, 'Spot Struggle'],
+    [RaceSimulateEventData_SimulateEventType.COMPETE_FIGHT, 'Dueling'],
+    [RaceSimulateEventData_SimulateEventType.RELEASE_CONSERVE_POWER, 'Conserve Power'],
+    [RaceSimulateEventData_SimulateEventType.STAMINA_LIMIT_BREAK_BUFF, 'Stamina Limit Break'],
+    [RaceSimulateEventData_SimulateEventType.COMPETE_BEFORE_SPURT, 'Pre-Spurt Compete'],
+    [RaceSimulateEventData_SimulateEventType.STAMINA_KEEP, 'Stamina Keep'],
+    [RaceSimulateEventData_SimulateEventType.SECURE_LEAD, 'Secure Lead'],
     [12, 'Zenkai Spurt'],
     [13, 'Unknown'],
 ]);

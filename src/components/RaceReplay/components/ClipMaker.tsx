@@ -18,14 +18,15 @@ const ClipMaker: React.FC<ClipMakerProps> = ({
     onExport,
     isExporting,
 }) => {
-    const [start, setStart] = useState(minTime);
-    const [end, setEnd] = useState(maxTime);
+    const round2 = (v: number) => Math.round(v * 100) / 100;
+    const [start, setStart] = useState(() => round2(minTime));
+    const [end, setEnd] = useState(() => round2(maxTime));
     const [fps, setFps] = useState(60);
     const [speed, setSpeed] = useState(1.0);
 
     useEffect(() => {
-        setStart((s) => Math.max(minTime, Math.min(maxTime, s)));
-        setEnd((e) => Math.max(minTime, Math.min(maxTime, e)));
+        setStart((s) => round2(Math.max(minTime, Math.min(maxTime, s))));
+        setEnd((e) => round2(Math.max(minTime, Math.min(maxTime, e))));
     }, [minTime, maxTime]);
 
 
@@ -78,8 +79,7 @@ const ClipMaker: React.FC<ClipMakerProps> = ({
                     />
                 </div>
 
-                <Form.Control
-                    as="select"
+                <Form.Select
                     size="sm"
                     value={fps}
                     onChange={(e) => setFps(Number(e.target.value))}
@@ -88,7 +88,7 @@ const ClipMaker: React.FC<ClipMakerProps> = ({
                 >
                     <option value={30}>30 FPS</option>
                     <option value={60}>60 FPS</option>
-                </Form.Control>
+                </Form.Select>
 
                 <Button
                     variant="primary"

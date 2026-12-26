@@ -3,6 +3,7 @@ import { filterCharaSkills, getSkillEventTargetingState, isSkillEventTargetingFr
 import { fromRaceHorseData, TrainedCharaData } from "../../../../data/TrainedCharaData";
 import GameDataLoader from "../../../../data/GameDataLoader";
 import UMDatabaseWrapper from "../../../../data/UMDatabaseWrapper";
+import { computeSkillPoints } from "../../../../data/skillPoints";
 import { useAvailableTracks } from "../../../RaceReplay/hooks/useAvailableTracks";
 import { useGuessTrack } from "../../../RaceReplay/hooks/useGuessTrack";
 import { getPassiveStatModifiers, getRushedChanceModifier, getSkillDurationSecs, getSkillBaseTime, getHpDrainRatio, countGreenSkills } from "../../../RaceReplay/utils/SkillDataUtils";
@@ -734,21 +735,7 @@ export const computeCharaTableData = (
                             : nearest
                     ), 3);
 
-        const totalSkillPoints = trainedCharaData.skills.reduce((sum, cs) => {
-            const base = UMDatabaseWrapper.skillNeedPoints[cs.skillId] ?? 0;
-            let upgrade = 0;
-            if (UMDatabaseWrapper.skills[cs.skillId]?.rarity === 2) {
-                const lastDigit = cs.skillId % 10;
-                const flippedId = lastDigit === 1 ? cs.skillId + 1 : cs.skillId - 1;
-                upgrade = UMDatabaseWrapper.skillNeedPoints[flippedId] ?? 0;
-            } else if (UMDatabaseWrapper.skills[cs.skillId]?.rarity === 1 && cs.skillId % 10 === 1) {
-                const pairedId = cs.skillId + 1;
-                if (UMDatabaseWrapper.skills[pairedId]?.rarity === 1) {
-                    upgrade = UMDatabaseWrapper.skillNeedPoints[pairedId] ?? 0;
-                }
-            }
-            return sum + base + upgrade;
-        }, 0);
+        const totalSkillPoints = computeSkillPoints(new Set(trainedCharaData.skills.map(cs => cs.skillId)));
 
         const rushedLotteryResult = skillLottery?.rushedByFrameOrder.get(frameOrder + 1);
         const restraintModifier = activatedSkillIds.has(202161)

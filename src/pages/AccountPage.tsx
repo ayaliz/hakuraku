@@ -1,13 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Alert, Button, Card, Form, Modal, Spinner } from "react-bootstrap";
-import { Link, Navigate, useLocation, useNavigate } from "react-router-dom";
+import { Link, Navigate, useLocation } from "react-router-dom";
 
 import { useAuth } from "../auth/AuthContext";
+import { fetchAccountJson } from "../auth/accountRequest";
 import PaginationControls from "../components/PaginationControls";
 import type {
-    AccountParticipatedRaceSummary,
-    AccountRaceDatasetSummary,
-    AccountRaceDatasetsResponse,
     AccountSharedRaceSummary,
     AccountSharedRacesResponse,
     AccountHorseActVerificationStartResponse,
@@ -17,12 +15,12 @@ import type {
     AuthMessageResponse,
 } from "../auth/authShared";
 import { getCharaIcon } from "./MultiRacePage/components/WinDistributionCharts/utils";
-import { STRATEGY_COLORS, STRATEGY_NAMES } from "./MultiRacePage/components/WinDistributionCharts/constants";
+import { STRATEGY_COLORS } from "./MultiRacePage/components/WinDistributionCharts/constants";
 import { getRankIcon } from "../components/RaceDataPresenter/components/CharaList/rankUtils";
 import { fromRaceHorseData } from "../data/TrainedCharaData";
-import UMDatabaseWrapper from "../data/UMDatabaseWrapper";
 import "./AuthPage.css";
 import "./AccountPage.css";
+import AccountTeams from "./AccountTeams";
 
 const ACCOUNT_LIST_PAGE_SIZE = 20;
 
@@ -129,7 +127,7 @@ function SharedRaceLineup({ shareKey }: { shareKey: string }) {
                                     </span>
                                     <span
                                         className="account-race-lineup-rank"
-                                        title={horse.rankScore ? horse.rankScore.toLocaleString() : undefined}
+                                        title={horse.rankScore ? horse.rankScore.toLocaleString("en-US") : undefined}
                                     >
                                         {(() => {
                                             const rankInfo = getRankIcon(horse.rankScore);
@@ -141,104 +139,6 @@ function SharedRaceLineup({ shareKey }: { shareKey: string }) {
                                                 />
                                             ) : null;
                                         })()}
-                                    </span>
-                                </span>
-                            );
-                        })}
-                    </span>
-                </span>
-            ))}
-        </div>
-    );
-}
-
-function toRaceRouteId(raceUid: string): string {
-    const lastSegment = raceUid.split("/").pop() ?? raceUid;
-    return lastSegment.endsWith(".json") ? lastSegment.slice(0, -5) : lastSegment;
-}
-
-function formatParticipatedRaceLabel(race: AccountParticipatedRaceSummary): string {
-    const resultLabel = race.participant.finishOrder === 1 ? "Win" : "Loss";
-    const winnerCharaName = UMDatabaseWrapper.charas[race.winnerCharaId]?.name ?? `Chara ${race.winnerCharaId}`;
-    const winnerStrategyName = STRATEGY_NAMES[race.winnerStrategy] ?? String(race.winnerStrategy);
-    return `${resultLabel} (${winnerCharaName} - ${winnerStrategyName})`;
-}
-
-function getParticipatedRaceKey(race: AccountParticipatedRaceSummary): string {
-    return [
-        race.raceUid,
-        race.ingestedAt,
-        race.participant.teamId,
-        race.participant.frameOrder,
-        race.participant.cardId,
-        race.participant.strategy,
-    ].join(":");
-}
-
-function orderWinnerTeamMembers<T extends { cardId: number; strategy: number; finishOrder: number }>(
-    members: T[],
-    winnerCardId: number,
-    winnerStrategy: number,
-): T[] {
-    const winner = members.find((member) =>
-        member.cardId === winnerCardId && member.strategy === winnerStrategy && member.finishOrder === 1,
-    );
-    if (!winner) return members;
-    return [winner, ...members.filter((member) => member !== winner)];
-}
-
-function AccountReplayLineup({
-    race,
-}: {
-    race: AccountParticipatedRaceSummary;
-}) {
-    const teams = [
-        { ...race.winnerTeam, members: orderWinnerTeamMembers(race.winnerTeam.members, race.winnerCardId, race.winnerStrategy) },
-        ...race.enemyTeams,
-    ];
-    return (
-        <div className="account-race-lineup" aria-label="Race teams">
-            {teams.map((team, teamIndex) => (
-                <span key={team.teamId} className="account-race-lineup-team-wrap">
-                    {teamIndex > 0 && <span className="account-race-lineup-sep">|</span>}
-                    <span className="account-race-lineup-team">
-                        {team.members.map((member) => {
-                            const icon = getCharaIcon(`${member.charaId}_${member.cardId}`);
-                            const color = STRATEGY_COLORS[member.strategy] ?? "#718096";
-                            const rankInfo = getRankIcon(member.rankScore ?? 0);
-                            const isRaceWinner = team.isWinnerTeam
-                                && member.cardId === race.winnerCardId
-                                && member.strategy === race.winnerStrategy
-                                && member.finishOrder === 1;
-                            return (
-                                <span
-                                    key={`${team.teamId}-${member.frameOrder}`}
-                                    className={`account-race-lineup-member${isRaceWinner ? " is-race-winner" : ""}`}
-                                    style={{ "--lineup-style-color": color } as React.CSSProperties}
-                                >
-                                    <span className="account-race-lineup-frame">
-                                        {icon ? (
-                                            <img
-                                                src={icon}
-                                                alt=""
-                                                className="account-race-lineup-img"
-                                                onError={(e) => { (e.currentTarget as HTMLImageElement).style.display = "none"; }}
-                                            />
-                                        ) : (
-                                            <span className="account-race-lineup-fallback">{member.cardId}</span>
-                                        )}
-                                    </span>
-                                    <span
-                                        className="account-race-lineup-rank"
-                                        title={member.rankScore ? member.rankScore.toLocaleString() : undefined}
-                                    >
-                                        {rankInfo.icon ? (
-                                            <img
-                                                src={rankInfo.icon}
-                                                alt={rankInfo.name}
-                                                className="account-race-lineup-rank-icon"
-                                            />
-                                        ) : null}
                                     </span>
                                 </span>
                             );
@@ -271,9 +171,7 @@ function sanitizeVerificationErrorMessage(message: string | null): string | null
 export default function AccountPage() {
     const { loading, authenticated, user, logout } = useAuth();
     const location = useLocation();
-    const navigate = useNavigate();
     const sharedRacesSectionRef = useRef<HTMLDivElement | null>(null);
-    const datasetSectionRefs = useRef<Record<string, HTMLDivElement | null>>({});
     const [message, setMessage] = useState<string | null>(null);
     const [error, setError] = useState<string | null>(null);
     const [busy, setBusy] = useState(false);
@@ -288,13 +186,9 @@ export default function AccountPage() {
     const [sharedRaceError, setSharedRaceError] = useState<string | null>(null);
     const [sharedRaces, setSharedRaces] = useState<AccountSharedRaceSummary[]>([]);
     const [sharedRaceBusyKey, setSharedRaceBusyKey] = useState<string | null>(null);
+    const [confirmDeleteShareKey, setConfirmDeleteShareKey] = useState<string | null>(null);
+    const [copiedKey, setCopiedKey] = useState<string | null>(null);
     const [sharedRacesPage, setSharedRacesPage] = useState(1);
-    const [accountRaceLoading, setAccountRaceLoading] = useState(true);
-    const [accountRaceError, setAccountRaceError] = useState<string | null>(null);
-    const [accountRaceDatasets, setAccountRaceDatasets] = useState<AccountRaceDatasetSummary[]>([]);
-    const [accountRacePages, setAccountRacePages] = useState<Record<string, number>>({});
-    const [accountRaceViewerId, setAccountRaceViewerId] = useState<number | null>(null);
-    const [accountRaceImportKey, setAccountRaceImportKey] = useState<string | null>(null);
     const [dangerOpen, setDangerOpen] = useState(false);
     const [showHorseActInstructions, setShowHorseActInstructions] = useState(false);
     const verificationRequestVersionRef = useRef(0);
@@ -317,25 +211,20 @@ export default function AccountPage() {
         }
 
         let cancelled = false;
+        let inFlight = false;
+        const controller = new AbortController();
         const loadStatus = async (showSpinner: boolean) => {
+            if (inFlight) return;
+            inFlight = true;
             const requestVersion = ++verificationRequestVersionRef.current;
             if (showSpinner) {
                 setVerificationLoading(true);
             }
             try {
-                const response = await fetch("/api/account/horseact-verification/status", {
-                    credentials: "same-origin",
-                });
+                const payload = await fetchAccountJson<AccountHorseActVerificationStatusResponse>("/api/account/horseact-verification/status", controller.signal);
                 if (cancelled || requestVersion !== verificationRequestVersionRef.current) {
                     return;
                 }
-                if (!response.ok) {
-                    if (!cancelled && requestVersion === verificationRequestVersionRef.current) {
-                        setVerificationError(await readError(response));
-                    }
-                    return;
-                }
-                const payload = await response.json() as AccountHorseActVerificationStatusResponse;
                 if (!cancelled && requestVersion === verificationRequestVersionRef.current) {
                     setVerificationStatus(payload);
                     setVerificationError(sanitizeVerificationErrorMessage(payload.lastError));
@@ -348,7 +237,8 @@ export default function AccountPage() {
                     setVerificationError(fetchError instanceof Error ? fetchError.message : String(fetchError));
                 }
             } finally {
-                if (!cancelled && showSpinner && requestVersion === verificationRequestVersionRef.current) {
+                inFlight = false;
+                if (!cancelled && requestVersion === verificationRequestVersionRef.current) {
                     setVerificationLoading(false);
                 }
             }
@@ -381,6 +271,7 @@ export default function AccountPage() {
 
         return () => {
             cancelled = true;
+            controller.abort();
             if (initialTimeoutId !== null) {
                 window.clearTimeout(initialTimeoutId);
             }
@@ -393,10 +284,6 @@ export default function AccountPage() {
     useEffect(() => {
         setSharedRacesPage(1);
     }, [sharedRaces]);
-
-    useEffect(() => {
-        setAccountRacePages({});
-    }, [accountRaceDatasets]);
 
     useEffect(() => {
         if (!authenticated || !user) {
@@ -440,55 +327,6 @@ export default function AccountPage() {
         };
     }, [authenticated, user?.id]);
 
-    useEffect(() => {
-        if (!authenticated || !user) {
-            setAccountRaceLoading(false);
-            setAccountRaceError(null);
-            setAccountRaceDatasets([]);
-            setAccountRaceViewerId(null);
-            return;
-        }
-        if (!linkedGameAccount) {
-            setAccountRaceLoading(false);
-            setAccountRaceError(null);
-            setAccountRaceDatasets([]);
-            setAccountRaceViewerId(null);
-            return;
-        }
-
-        let cancelled = false;
-        setAccountRaceLoading(true);
-        setAccountRaceError(null);
-        void (async () => {
-            try {
-                const response = await fetch("/api/account/races", {
-                    credentials: "same-origin",
-                });
-                if (cancelled) return;
-                if (!response.ok) {
-                    setAccountRaceError(await readError(response));
-                    return;
-                }
-                const payload = await response.json() as AccountRaceDatasetsResponse;
-                if (!cancelled) {
-                    setAccountRaceViewerId(payload.viewerId);
-                    setAccountRaceDatasets(payload.datasets);
-                }
-            } catch (fetchError) {
-                if (!cancelled) {
-                    setAccountRaceError(fetchError instanceof Error ? fetchError.message : String(fetchError));
-                }
-            } finally {
-                if (!cancelled) {
-                    setAccountRaceLoading(false);
-                }
-            }
-        })();
-
-        return () => {
-            cancelled = true;
-        };
-    }, [authenticated, user?.id, linkedGameAccount?.viewerId]);
 
     const pagedSharedRaces = useMemo(() => {
         const start = (sharedRacesPage - 1) * ACCOUNT_LIST_PAGE_SIZE;
@@ -509,20 +347,6 @@ export default function AccountPage() {
             </div>
         );
     }
-
-    const getDatasetPage = (datasetKey: string) => accountRacePages[datasetKey] ?? 1;
-    const getPagedDatasetRaces = (dataset: AccountRaceDatasetSummary) => {
-        const page = getDatasetPage(dataset.datasetKey);
-        const start = (page - 1) * ACCOUNT_LIST_PAGE_SIZE;
-        return dataset.races.slice(start, start + ACCOUNT_LIST_PAGE_SIZE);
-    };
-
-    const setDatasetPage = (datasetKey: string, page: number) => {
-        setAccountRacePages((previous) => ({ ...previous, [datasetKey]: page }));
-        requestAnimationFrame(() => {
-            datasetSectionRefs.current[datasetKey]?.scrollIntoView({ block: "start", behavior: "auto" });
-        });
-    };
 
     const setSharedRacesPageAndScroll = (page: number) => {
         setSharedRacesPage(page);
@@ -581,20 +405,6 @@ export default function AccountPage() {
         }
     };
 
-    const openReplay = (raceUid: string, newTab = false) => {
-        const href = `/racedata/${encodeURIComponent(toRaceRouteId(raceUid))}`;
-        if (newTab) {
-            window.open(href, "_blank", "noopener,noreferrer");
-            return;
-        }
-        navigate(href);
-    };
-
-    const loadDatasetInMultiRace = (dataset: AccountRaceDatasetSummary) => {
-        setAccountRaceImportKey(dataset.datasetKey);
-        navigate(`/multirace?accountDataset=${encodeURIComponent(dataset.datasetKey)}`);
-    };
-
     const deleteAccount = async (event: React.FormEvent) => {
         event.preventDefault();
         setBusy(true);
@@ -631,21 +441,18 @@ export default function AccountPage() {
         setVerificationBusy(true);
         setVerificationError(null);
         try {
-            const response = await fetch("/api/account/horseact-verification/status", {
-                credentials: "same-origin",
-            });
+            const payload = await fetchAccountJson<AccountHorseActVerificationStatusResponse>("/api/account/horseact-verification/status");
             if (requestVersion !== verificationRequestVersionRef.current) {
                 return;
             }
-            if (!response.ok) {
-                setVerificationError(await readError(response));
-                return;
-            }
-            const payload = await response.json() as AccountHorseActVerificationStatusResponse;
             setVerificationStatus(payload);
             setVerificationError(sanitizeVerificationErrorMessage(payload.lastError));
             if (["verified", "cancelled", "expired", "failed"].includes(payload.status)) {
                 setVerificationSecret(null);
+            }
+        } catch (error) {
+            if (requestVersion === verificationRequestVersionRef.current) {
+                setVerificationError(error instanceof Error ? error.message : String(error));
             }
         } finally {
             setVerificationBusy(false);
@@ -760,7 +567,7 @@ export default function AccountPage() {
                         </div>
                         <div className="auth-summary-row">
                             <div className="auth-summary-label">Member since</div>
-                            <div className="auth-summary-value">{new Date(user.createdAt).toLocaleString()}</div>
+                            <div className="auth-summary-value">{new Date(user.createdAt).toLocaleString("en-US")}</div>
                         </div>
                         <div className="d-flex gap-2 flex-wrap mt-4">
                             {!user.emailVerified ? (
@@ -769,7 +576,7 @@ export default function AccountPage() {
                                 </Button>
                             ) : null}
                             {veteranSnapshot.available ? (
-                                <Link to="/veterans?mine=1" className="btn btn-outline-info">
+                                <Link to="/veterans?mine=1" className="btn account-secondary-btn">
                                     Open my veterans
                                 </Link>
                             ) : null}
@@ -786,12 +593,21 @@ export default function AccountPage() {
                                 aria-expanded={dangerOpen}
                             >
                                 <span>Delete account</span>
-                                <span className="account-danger-caret">{dangerOpen ? "▲" : "▼"}</span>
+                                <svg
+                                    className={`account-danger-caret${dangerOpen ? " is-open" : ""}`}
+                                    width="12"
+                                    height="12"
+                                    viewBox="0 0 12 12"
+                                    fill="none"
+                                    aria-hidden="true"
+                                >
+                                    <path d="M2.5 4.25L6 7.75L9.5 4.25" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
+                                </svg>
                             </button>
                             {dangerOpen && (
                                 <div className="account-danger-body">
                                     <p className="text-secondary mb-3 account-danger-note">
-                                        This permanently removes your account record, active sessions, linked game-account, veteran snapshots, and shared race uploads. Cannot be undone.
+                                        This permanently deletes your account, active sessions, linked game account, veteran snapshots, and shared races. This cannot be undone.
                                     </p>
                                     <Form onSubmit={deleteAccount}>
                                         <Form.Group className="mb-3">
@@ -827,14 +643,14 @@ export default function AccountPage() {
                     <Card.Body>
                         <div className="d-flex align-items-center justify-content-between gap-3 flex-wrap mb-3">
                             <h2 className="mb-0">Game account verification</h2>
-                            <Button variant="outline-info" onClick={() => setShowHorseActInstructions(true)}>
+                            <Button className="account-secondary-btn" onClick={() => setShowHorseActInstructions(true)}>
                                 Instructions
                             </Button>
                         </div>
-                        {verificationError ? <Alert variant="danger">{verificationError}</Alert> : null}
+                        {verificationError ? <Alert variant="danger">{verificationError} <Button size="sm" variant="outline-secondary" disabled={verificationBusy} onClick={() => void refreshVerificationStatus()}>Retry</Button></Alert> : null}
                         {verificationStatusLabel === "pending" && verificationStatus?.expiresAt ? (
                             <Alert variant="info">
-                                Verification is pending until {new Date(verificationStatus.expiresAt).toLocaleString()}.
+                                Verification is pending until {new Date(verificationStatus.expiresAt).toLocaleString("en-US")}.
                             </Alert>
                         ) : null}
                         {verificationStatusLabel === "expired" ? (
@@ -865,30 +681,30 @@ export default function AccountPage() {
                                 </div>
                                 <div className="auth-summary-row">
                                     <div className="auth-summary-label">Verified</div>
-                                    <div className="auth-summary-value">{new Date(linkedGameAccount.verifiedAt).toLocaleString()}</div>
+                                    <div className="auth-summary-value">{new Date(linkedGameAccount.verifiedAt).toLocaleString("en-US")}</div>
                                 </div>
                                 <div className="auth-summary-row">
                                     <div className="auth-summary-label">Veteran snapshot</div>
                                     <div className="auth-summary-value">
                                         {veteranSnapshot.available && veteranSnapshot.veteranCount !== null
-                                            ? `${veteranSnapshot.veteranCount} veterans`
+                                            ? `${veteranSnapshot.veteranCount.toLocaleString("en-US")} veterans`
                                             : "Not synced yet"}
                                     </div>
                                 </div>
                                 {veteranSnapshot.available && veteranSnapshot.updatedAt ? (
                                     <div className="auth-summary-row">
                                         <div className="auth-summary-label">Snapshot updated</div>
-                                        <div className="auth-summary-value">{new Date(veteranSnapshot.updatedAt).toLocaleString()}</div>
+                                        <div className="auth-summary-value">{new Date(veteranSnapshot.updatedAt).toLocaleString("en-US")}</div>
                                     </div>
                                 ) : null}
                             </div>
                         ) : null}
                         <div className="d-flex gap-2 flex-wrap mb-3">
-                            <Button disabled={verificationBusy} onClick={() => void startVerification()}>
+                            <Button disabled={verificationBusy || verificationLoading || !verificationStatus} onClick={() => void startVerification()}>
                                 {verificationBusy ? "Working..." : linkedGameAccount ? "Link different account" : "Start horseACT verification"}
                             </Button>
                             {linkedGameAccount && verificationStatusLabel !== "pending" ? (
-                                <Button variant="outline-info" disabled={verificationBusy} onClick={() => void revealHorseActCredentials()}>
+                                <Button className="account-secondary-btn" disabled={verificationBusy} onClick={() => void revealHorseActCredentials()}>
                                     {verificationSecret ? "Hide API key" : "View API key"}
                                 </Button>
                             ) : null}
@@ -902,20 +718,46 @@ export default function AccountPage() {
                             <div className="auth-code-panel">
                                 <div className="auth-inline-note mb-3">
                                     {linkedGameAccount && verificationStatusLabel !== "pending"
-                                        ? "These are the current horseACT credentials for your linked account. Viewing them does not rotate the API key."
+                                        ? "These are the current horseACT credentials for your linked account."
                                         : "These credentials are shown once. If you lose them, just start a fresh verification."}
                                 </div>
                                 <Form.Group className="mb-3">
                                     <Form.Label>horseACT server URL</Form.Label>
-                                    <Form.Control readOnly value={verificationSecret.serverUrl} className="auth-mono-value" />
+                                    <div className="d-flex gap-2">
+                                        <Form.Control readOnly value={verificationSecret.serverUrl} className="auth-mono-value" />
+                                        <Button
+                                            variant="outline-secondary"
+                                            size="sm"
+                                            onClick={() => {
+                                                void navigator.clipboard.writeText(verificationSecret.serverUrl);
+                                                setCopiedKey("serverUrl");
+                                                setTimeout(() => setCopiedKey(prev => prev === "serverUrl" ? null : prev), 2000);
+                                            }}
+                                        >
+                                            {copiedKey === "serverUrl" ? "Copied!" : "Copy"}
+                                        </Button>
+                                    </div>
                                 </Form.Group>
                                 <Form.Group className="mb-3">
                                     <Form.Label>horseACT API key</Form.Label>
-                                    <Form.Control readOnly value={verificationSecret.apiKey} className="auth-mono-value" />
+                                    <div className="d-flex gap-2">
+                                        <Form.Control readOnly value={verificationSecret.apiKey} className="auth-mono-value" />
+                                        <Button
+                                            variant="outline-secondary"
+                                            size="sm"
+                                            onClick={() => {
+                                                void navigator.clipboard.writeText(verificationSecret.apiKey);
+                                                setCopiedKey("apiKey");
+                                                setTimeout(() => setCopiedKey(prev => prev === "apiKey" ? null : prev), 2000);
+                                            }}
+                                        >
+                                            {copiedKey === "apiKey" ? "Copied!" : "Copy"}
+                                        </Button>
+                                    </div>
                                 </Form.Group>
                                 {verificationStatusLabel === "pending" ? (
                                     <div className="auth-inline-note mb-3">
-                                        Expires at {new Date(verificationSecret.expiresAt).toLocaleString()}.
+                                        Expires at {new Date(verificationSecret.expiresAt).toLocaleString("en-US")}.
                                     </div>
                                 ) : null}
                                 {verificationStatusLabel === "pending" ? (
@@ -924,7 +766,7 @@ export default function AccountPage() {
                                         <li>Set <code>serverUrl</code> to the URL above.</li>
                                         <li>Set <code>apiKey</code> to the key above.</li>
                                         <li>If you changed either value, restart the game or plugin so horseACT fetches the new config.</li>
-                                        <li>Open a screen that refreshes your trained Uma roster, such as the support representative screen.</li>
+                                        <li>Open your veteran list in-game to trigger a sync.</li>
                                         <li>Once horseACT sends that roster, this page will update automatically.</li>
                                     </ol>
                                 ) : null}
@@ -934,110 +776,7 @@ export default function AccountPage() {
                 </Card>
             </div>
 
-            <Card className="auth-panel mt-4">
-                <Card.Body>
-                    <div className="account-section-header">
-                        <div>
-                            <h2 className="mb-1">Linked race history</h2>
-                            <p className="text-secondary mb-0">
-                                Indexed UmaLogs races associated with your linked viewer ID
-                                {accountRaceViewerId ? ` ${accountRaceViewerId}` : ""}.
-                            </p>
-                        </div>
-                    </div>
-                    {!linkedGameAccount ? (
-                        <div className="text-secondary mt-3">
-                            Link an in-game account to browse your recorded races here.
-                        </div>
-                    ) : accountRaceError ? (
-                        <Alert variant="danger" className="mt-3 mb-0">{accountRaceError}</Alert>
-                    ) : accountRaceLoading ? (
-                        <div className="d-flex align-items-center gap-2 text-secondary mt-3">
-                            <Spinner animation="border" size="sm" />
-                            <span>Loading linked race history...</span>
-                        </div>
-                    ) : accountRaceDatasets.length === 0 ? (
-                        <div className="text-secondary mt-3">
-                            No indexed UmaLogs races for this linked account yet.
-                        </div>
-                    ) : (
-                        <div className="account-dataset-list mt-3">
-                            {accountRaceDatasets.map((dataset) => (
-                                <div
-                                    key={dataset.datasetKey}
-                                    ref={(element) => { datasetSectionRefs.current[dataset.datasetKey] = element; }}
-                                    className="account-dataset-card"
-                                >
-                                    <div className="account-dataset-head">
-                                        <div>
-                                            <div className="account-dataset-title">{dataset.datasetLabel}</div>
-                                            <div className="account-dataset-meta">
-                                                {dataset.raceCount.toLocaleString()} race(s)
-                                                {dataset.latestRaceAt ? ` - Updated ${new Date(dataset.latestRaceAt).toLocaleString()}` : ""}
-                                            </div>
-                                        </div>
-                                        <div className="account-dataset-actions">
-                                            {dataset.races.length > ACCOUNT_LIST_PAGE_SIZE && (
-                                                <PaginationControls
-                                                    currentPage={getDatasetPage(dataset.datasetKey)}
-                                                    totalItems={dataset.races.length}
-                                                    pageSize={ACCOUNT_LIST_PAGE_SIZE}
-                                                    showSummary={false}
-                                                    className="pagination-controls--header pagination-controls--compact"
-                                                    onPageChange={(page) => setDatasetPage(dataset.datasetKey, page)}
-                                                />
-                                            )}
-                                            <button
-                                                type="button"
-                                                className="account-race-action-btn"
-                                                disabled={accountRaceImportKey === dataset.datasetKey}
-                                                onClick={() => loadDatasetInMultiRace(dataset)}
-                                            >
-                                                {accountRaceImportKey === dataset.datasetKey ? "Opening…" : "Load in Multi-race"}
-                                            </button>
-                                        </div>
-                                    </div>
-                                    <div key={`${dataset.datasetKey}:${getDatasetPage(dataset.datasetKey)}`} className="d-flex flex-column gap-3">
-                                        {getPagedDatasetRaces(dataset).map((race) => (
-                                            <div key={getParticipatedRaceKey(race)} className="account-race-card">
-                                                <div className="account-race-card-head">
-                                                    <div>
-                                                        <div
-                                                            className={`account-race-card-label ${race.participant.finishOrder === 1 ? "account-race-card-label--win" : "account-race-card-label--loss"}`}
-                                                        >
-                                                            {formatParticipatedRaceLabel(race)}
-                                                            <span className="account-race-card-date">{new Date(race.ingestedAt).toLocaleString()}</span>
-                                                        </div>
-                                                    </div>
-                                                    <div className="account-race-card-actions-wrap">
-                                                        <div className="account-race-card-actions">
-                                                            <button
-                                                                type="button"
-                                                                className="account-race-action-btn"
-                                                                onClick={() => openReplay(race.raceUid)}
-                                                            >
-                                                                Open replay
-                                                            </button>
-                                                            <button
-                                                                type="button"
-                                                                className="account-race-action-btn"
-                                                                onClick={() => openReplay(race.raceUid, true)}
-                                                            >
-                                                                New tab
-                                                            </button>
-                                                        </div>
-                                                    </div>
-                                                </div>
-                                                <AccountReplayLineup race={race} />
-                                            </div>
-                                        ))}
-                                    </div>
-                                </div>
-                            ))}
-                        </div>
-                    )}
-                </Card.Body>
-            </Card>
+            {verificationStatus && <AccountTeams key={`${user.id}:${linkedGameAccount?.viewerId ?? "unlinked"}`} linked={Boolean(linkedGameAccount)} />}
 
             <Card className="auth-panel mt-4">
                 <Card.Body>
@@ -1098,19 +837,41 @@ export default function AccountPage() {
                                                 className="account-race-action-btn"
                                                 onClick={() => {
                                                     void navigator.clipboard.writeText(entry.shareUrl);
-                                                    setMessage("Shared race link copied.");
+                                                    setCopiedKey(entry.shareKey);
+                                                    setTimeout(() => setCopiedKey(prev => prev === entry.shareKey ? null : prev), 2000);
                                                 }}
                                                 title="Copy share link"
                                             >
-                                                Copy link
+                                                {copiedKey === entry.shareKey ? "Copied!" : "Copy link"}
                                             </button>
-                                            <button
-                                                className="account-race-action-btn account-race-action-btn--danger"
-                                                disabled={sharedRaceBusyKey === entry.shareKey}
-                                                onClick={() => void deleteSharedRace(entry.shareKey)}
-                                            >
-                                                {sharedRaceBusyKey === entry.shareKey ? "Deleting…" : "Delete"}
-                                            </button>
+                                            {confirmDeleteShareKey === entry.shareKey ? (
+                                                <>
+                                                    <button
+                                                        className="account-race-action-btn account-race-action-btn--danger"
+                                                        disabled={sharedRaceBusyKey === entry.shareKey}
+                                                        onClick={() => {
+                                                            setConfirmDeleteShareKey(null);
+                                                            void deleteSharedRace(entry.shareKey);
+                                                        }}
+                                                    >
+                                                        {sharedRaceBusyKey === entry.shareKey ? "Deleting…" : "Confirm delete"}
+                                                    </button>
+                                                    <button
+                                                        className="account-race-action-btn"
+                                                        onClick={() => setConfirmDeleteShareKey(null)}
+                                                    >
+                                                        Cancel
+                                                    </button>
+                                                </>
+                                            ) : (
+                                                <button
+                                                    className="account-race-action-btn account-race-action-btn--danger"
+                                                    disabled={sharedRaceBusyKey === entry.shareKey}
+                                                    onClick={() => setConfirmDeleteShareKey(entry.shareKey)}
+                                                >
+                                                    Delete
+                                                </button>
+                                            )}
                                         </span>
                                     </div>
                                 </div>
@@ -1121,7 +882,7 @@ export default function AccountPage() {
             </Card>
 
             <Modal show={showHorseActInstructions} onHide={() => setShowHorseActInstructions(false)} centered>
-                <Modal.Header closeButton>
+                <Modal.Header closeButton closeVariant="white">
                     <Modal.Title>horseACT instructions</Modal.Title>
                 </Modal.Header>
                 <Modal.Body>

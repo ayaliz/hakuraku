@@ -52,6 +52,7 @@ export type Veteran = {
     win_saddle_id_array: number[];
     nickname_id_array: number[];
     factor_id_array: number[];
+    factor_extend_array?: unknown;
     factor_info_array: Array<{
         factor_id: number;
         level: number;

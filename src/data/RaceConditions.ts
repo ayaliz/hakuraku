@@ -1,9 +1,42 @@
+import GameDataLoader from './GameDataLoader';
+
 const GROUND_CONDITION_LABELS: Record<number, string> = {
     1: 'Firm',
     2: 'Good',
     3: 'Soft',
     4: 'Heavy',
 };
+
+export const SEASON_LABELS: Record<number, string> = {
+    1: 'Spring',
+    2: 'Summer',
+    3: 'Autumn',
+    4: 'Winter',
+    5: 'Spring',
+};
+
+export const WEATHER_LABELS: Record<number, string> = {
+    1: 'Sunny',
+    2: 'Cloudy',
+    3: 'Rainy',
+    4: 'Snowy',
+};
+
+export function getDistanceCategory(distance: number): 1 | 2 | 3 | 4 {
+    if (distance <= 1400) return 1; // Sprint
+    if (distance <= 1800) return 2; // Mile
+    if (distance <= 2400) return 3; // Medium
+    return 4; // Long
+}
+
+export function getCourseAptitudeFilters(courseId: number | undefined): { ground: number; distance: number } | null {
+    if (!courseId) return null;
+    const course = (GameDataLoader.courseData as Record<string, any>)[String(courseId)];
+    if (!course) return null;
+    const ground = course.surface as number;
+    const distance = getDistanceCategory(course.distance as number);
+    return { ground, distance };
+}
 
 export function getGroundConditionLabel(value: number | undefined): string {
     if (value === undefined || value === null || value === 0) return 'Unknown ground';

@@ -17,7 +17,7 @@ export function facetsToExplorerBootstrap(facets: UmaLogsFilterFacets): Explorer
     return {
         totalTeams: facets.totalTeams,
         cardVariants: [
-            { cardId: 0, charaId: 0, charaName: "", cardName: "Any Uma", count: 0 },
+            { cardId: 0, charaId: 0, charaName: "", cardName: "Any uma", count: 0 },
             ...facets.characterVariants.map((variant) => ({
                 ...variant,
                 charaName: "",

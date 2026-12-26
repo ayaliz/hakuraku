@@ -12,9 +12,20 @@ export function replacementSnapshot(current: Snapshot | undefined, snapshots: Sn
 
 export async function readSimDataResponse(response: Response): Promise<unknown> {
     if (!response.ok) throw new Error(`Data is unavailable (HTTP ${response.status}).`);
+    const contentType = response.headers.get('content-type') ?? '';
+    if (contentType.includes('application/json')) {
+        const json = await response.text();
+        if (json.trimStart().startsWith('<')) throw new Error('The server returned a page instead of result data. Please retry.');
+        return JSON.parse(json);
+    }
     const bytes = new Uint8Array(await response.arrayBuffer());
-    const { ungzip } = await import('pako');
-    const json = bytes[0] === 0x1f && bytes[1] === 0x8b ? ungzip(bytes, { to: 'string' }) : new TextDecoder().decode(bytes);
+    let json: string;
+    if (bytes[0] === 0x1f && bytes[1] === 0x8b) {
+        const { ungzip } = await import('pako');
+        json = ungzip(bytes, { to: 'string' });
+    } else {
+        json = new TextDecoder().decode(bytes);
+    }
     if (json.trimStart().startsWith('<')) throw new Error('The server returned a page instead of result data. Please retry.');
     return JSON.parse(json);
 }

@@ -100,7 +100,7 @@ function CrossSaturationView({
                                             {buckets.length > 1 && <polyline points={ptsStr} fill="none" stroke={lineColor} strokeWidth={1.5} strokeLinejoin="round" />}
                                             {buckets.map(b => (
                                                 <circle key={b.count} cx={toX(b.count)} cy={toY(b.wins / b.subjectCount)} r={3} fill={lineColor} stroke="#1a202c" strokeWidth={1}>
-                                                    <title>{STRATEGY_NAMES[oStrat]}: {b.count} in room to {(b.wins / b.subjectCount * 100).toFixed(1)}% per Uma ({b.raceCount} races)</title>
+                                                    <title>{STRATEGY_NAMES[oStrat]}: {b.count} in room → {(b.wins / b.subjectCount * 100).toFixed(1)}% win rate per uma ({b.raceCount} races)</title>
                                                 </circle>
                                             ))}
                                         </g>
@@ -208,7 +208,7 @@ export function SaturationPanel({ strategyStats, totalRaces, strategyColors }: {
                                 return (
                                     <circle key={b.count} cx={chartToX(b.count)} cy={toY(wr)}
                                         r={3.5} fill={color} stroke="#1a202c" strokeWidth={1.5}>
-                                        <title>{STRATEGY_NAMES[st.strategy]}: {b.count} in room, {(wr * 100).toFixed(1)}% per Uma ({b.raceCount} races)</title>
+                                        <title>{STRATEGY_NAMES[st.strategy]}: {b.count} in room, {(wr * 100).toFixed(1)}% per uma ({b.raceCount} races)</title>
                                     </circle>
                                 );
                             })}
@@ -259,7 +259,7 @@ export function SaturationPanel({ strategyStats, totalRaces, strategyColors }: {
                         Effects of style saturation{" "}
                         <InfoTooltip
                             id="style-saturation-info"
-                            tip="Per-uma win rate by how many of that style appear in a race. Buckets only appear when they account for at least 1% of total races."
+                            tip={view === 'self' ? "Per-uma win rate by how many of that style are in the race." : "Per-uma win rate by how many of each style are in the race."}
                         />
                     </span>
                     <div className="sa-sat-view-toggle">

@@ -133,7 +133,7 @@ export function RepresentativeDrilldown({
                 <div className="stcp-drilldown-title">{title}</div>
                 {!loading && (individualEntries.length > 0 || teamEntries.length > 0) && (
                     <div className="stcp-drilldown-subtitle">
-                        Unique umas ranked separately by individual and team Bayesian-adjusted win rate.
+                        Unique umas ranked by individual and team win rate.
                     </div>
                 )}
             </div>

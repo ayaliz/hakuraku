@@ -1,4 +1,5 @@
 import UMDatabaseWrapper from "../data/UMDatabaseWrapper";
+import { applyResearchFactors } from "./researchFactors";
 import { Veteran, OptimizerConfig } from "../pages/VeteransPage/types";
 
 type FactorItem = {
@@ -22,7 +23,18 @@ export const getFactorCategory = (factorId: number): number => {
     return 5;
 };
 
-const formatFactor = (factorId: number): { name: string; level: number } | null => {
+export const getFactorColor = (factorId: number): string => {
+    const category = getFactorCategory(factorId);
+    switch (category) {
+        case 1: return 'rgb(55, 183, 244)'; // Blue
+        case 2: return 'rgb(255, 118, 178)'; // Pink/Red
+        case 3: return 'rgb(120, 208, 96)';  // Green
+        case 4: return 'rgb(200, 162, 200)'; // Purple
+        default: return '#fff';
+    }
+};
+
+export const formatFactor = (factorId: number): { name: string; level: number } | null => {
     const level = factorId % 100;
     const textData = UMDatabaseWrapper.getTextData(147, factorId);
 
@@ -32,14 +44,10 @@ const formatFactor = (factorId: number): { name: string; level: number } | null 
     return null;
 };
 
-function getFactorIds(source: { factor_id_array?: number[]; factor_info_array?: Array<{ factor_id: number }> }): number[] {
-    if (Array.isArray(source.factor_id_array)) return source.factor_id_array;
-    if (Array.isArray(source.factor_info_array)) {
-        return source.factor_info_array
-            .map(factor => factor.factor_id)
-            .filter(factorId => Number.isFinite(factorId));
-    }
-    return [];
+export function getFactorIds(source: { factor_id_array?: number[]; factor_info_array?: Array<{ factor_id: number }>; factor_extend_array?: unknown }, inheritedExtensions?: unknown, positionId = 1): number[] {
+    const ids = source.factor_id_array?.length ? source.factor_id_array
+        : (source.factor_info_array ?? []).map(factor => factor.factor_id).filter(Number.isFinite);
+    return applyResearchFactors(applyResearchFactors(ids, source.factor_extend_array), inheritedExtensions, positionId);
 }
 
 export const aggregateFactors = (veteran: Veteran): FactorItem[] => {
@@ -65,9 +73,9 @@ export const aggregateFactors = (veteran: Veteran): FactorItem[] => {
 
     (veteran.succession_chara_array ?? []).forEach((p) => {
         if (p.position_id === 10) {
-            processIDs(getFactorIds(p), false, 'gp1');
+            processIDs(getFactorIds(p, veteran.factor_extend_array, p.position_id), false, 'gp1');
         } else if (p.position_id === 20) {
-            processIDs(getFactorIds(p), false, 'gp2');
+            processIDs(getFactorIds(p, veteran.factor_extend_array, p.position_id), false, 'gp2');
         }
     });
 

@@ -37,7 +37,7 @@ export default function LobbyImportDialog({ data, onAdd, onClose, availableSlots
             onAdd(runners, wholeTeam);
             setAdded(previous => new Set([...previous, ...runners.map(runner => runner.id)]));
             setError('');
-        } catch (cause) { setError(cause instanceof Error ? cause.message : 'Could not add Umas.'); }
+        } catch (cause) { setError(cause instanceof Error ? cause.message : 'Could not add umas.'); }
     };
     const runnerCard = (runner: Build) => <div key={runner.id} className="sim-performer-member sim-import-runner">
         <div className="sim-import-card-content"><RunnerCardContent runner={runner} card={cardFor(runner)} />{aptitudeSummary(runner)}</div>
@@ -52,7 +52,7 @@ export default function LobbyImportDialog({ data, onAdd, onClose, availableSlots
     return <Modal show onHide={onClose} size="xl" scrollable className="sim-lobby-import">
         <Modal.Header closeButton><Modal.Title>Uma import</Modal.Title></Modal.Header>
         <Modal.Body>
-            <p>Upload a veteran JSON or race JSON to add umas</p>
+            <p>Upload an exported uma, veteran, or race JSON file to add umas.</p>
             <input type="file" accept=".json,application/json" aria-label="Veteran or race JSON" onChange={async event => {
                 const file = event.target.files?.[0];
                 if (!file) return;
@@ -82,6 +82,6 @@ export default function LobbyImportDialog({ data, onAdd, onClose, availableSlots
                 {ungrouped.length > 0 && <div className="sim-import-runners">{ungrouped.map(runnerCard)}</div>}
             </>}
         </Modal.Body>
-        <Modal.Footer><span className="sim-import-capacity" role="status">{availableSlots} empty Uma slots</span><button type="button" className="sim-button sim-button-secondary" onClick={onClose}>Close</button></Modal.Footer>
+        <Modal.Footer><span className="sim-import-capacity" role="status">{availableSlots} empty uma slot{availableSlots === 1 ? '' : 's'}</span><button type="button" className="sim-button sim-button-secondary" onClick={onClose}>Close</button></Modal.Footer>
     </Modal>;
 }

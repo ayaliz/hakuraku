@@ -1,7 +1,7 @@
 import type { SkillStats, SkillActivationBuckets } from '../MultiRacePage/types';
 import type { GroupSkillDetailPayload, SerializedSkillWinBreakdownRow } from '../../features/umalogs/model/skillCache';
 export type Row = [number, string, number, number, number, number, number, number, number, number, number];
-export type Overview = { snapshotId: string; races: number; players: number; courseDistance: number; rows: Row[]; allPlayerCounts: Record<string, number>; variants?: Record<string, number[]>; populationByStyle?: Record<string, [number, number]> };
+export type Overview = { snapshotId: string; races: number; players: number; courseDistance: number; rows: Row[]; allPlayerCounts: Record<string, number>; variants?: Record<string, number[]>; populationByStyle?: Record<string, [number, number]>; buildPopulationByStyle?: Record<string, number>; buildCounts?: Record<string, { all: number; byStyle: Record<string, number> }> };
 export type Detail = { snapshotId: string; skillId: number; bucketCount: number; courseDistance: number; styles: Record<string, [number, number, number, number, number][]>; variants?: Record<string, { rows: Row[]; styles: Detail['styles'] }> };
 export const styles = [{ native: 'Oonige', id: 5, name: 'Runaway' }, { native: 'Nige', id: 1, name: 'Front Runner' }, { native: 'Senko', id: 2, name: 'Pace Chaser' }, { native: 'Sashi', id: 3, name: 'Late Surger' }, { native: 'Oikomi', id: 4, name: 'End Closer' }];
 function timing(bins: number[], distance: number) {
@@ -10,6 +10,28 @@ function timing(bins: number[], distance: number) {
     let cumulative = 0, median = NaN;
     bins.forEach((n, i) => { cumulative += n; if (!Number.isFinite(median) && cumulative >= count / 2) median = (i + .5) * distance / bins.length; });
     return { mean: bins.reduce((sum, n, i) => sum + n * (i + .5) * distance / bins.length, 0) / count, median };
+}
+export function applySkillDetailTiming(
+    baseStats: Map<number, SkillStats>,
+    details: Map<number, GroupSkillDetailPayload>,
+    courseDistance: number,
+): Map<number, SkillStats> {
+    if (details.size === 0) return baseStats;
+    const next = new Map(baseStats);
+    for (const [id, detail] of details.entries()) {
+        const existing = next.get(id);
+        if (!existing) continue;
+        const all = timing(detail.buckets.all, courseDistance);
+        const meanDistanceByStrategy: Record<string, number> = { ...existing.meanDistanceByStrategy };
+        const medianDistanceByStrategy: Record<string, number> = { ...existing.medianDistanceByStrategy };
+        for (const [style, bins] of Object.entries(detail.buckets.byStrategy)) {
+            const t = timing(bins, courseDistance);
+            meanDistanceByStrategy[style] = t.mean;
+            medianDistanceByStrategy[style] = t.median;
+        }
+        next.set(id, { ...existing, meanDistance: all.mean, medianDistance: all.median, meanDistanceByStrategy, medianDistanceByStrategy });
+    }
+    return next;
 }
 export function adaptOverview(data: Overview, details: Map<number, GroupSkillDetailPayload>, name: (id: number) => string) {
     const stats = new Map<number, SkillStats>();
@@ -42,7 +64,13 @@ export function adaptOverview(data: Overview, details: Map<number, GroupSkillDet
             s.meanDistanceByStrategy![style] = t.mean; s.medianDistanceByStrategy![style] = t.median;
         }
     }
-    return { stats, players };
+    const builds = new Map<number, { all: number; byStrategy: Record<string, number> }>();
+    for (const [id, count] of Object.entries(data.buildCounts ?? {})) {
+        builds.set(Number(id), { all: count.all, byStrategy: Object.fromEntries(styles.map(style => [style.id, count.byStyle[style.native] ?? 0])) });
+    }
+    const buildPopulation = data.buildPopulationByStyle
+        ? Object.fromEntries(styles.map(style => [style.id, data.buildPopulationByStyle![style.native] ?? 0])) : undefined;
+    return { stats, players, builds, buildPopulation };
 }
 export function adaptDetail(detail: Detail, overview: Overview, skillId: number, name: (id: number) => string = String): GroupSkillDetailPayload {
     if (detail.snapshotId !== overview.snapshotId || detail.skillId !== skillId || detail.bucketCount !== 100 || detail.courseDistance !== overview.courseDistance) throw new Error('Skill detail does not match this snapshot.');
@@ -96,7 +124,8 @@ export function adaptDetail(detail: Detail, overview: Overview, skillId: number,
             if (cell.apps < 0 || cell.wins < 0 || cell.wins > cell.apps) throw new Error('Invalid activation cohort counts.');
             cells[style.id] = cell; apps += cell.apps; wins += cell.wins;
         }
-        return { label: mode === 'notLearned' ? 'Not learned (neither variant)' : overview.variants ? (active ? 'Either activated (learned)' : 'Learned, not activated') : (active ? 'Activated' : 'Not activated (learned)'), apps, isTotal: active, variantId: null, observationUnit: 'entries', cohort: mode === 'notLearned' ? 'notLearned' : active ? 'activatedAny' : 'activatedNeither', cellsByStrategy: cells, total: { apps, wins } };
+        const hasMultipleVariants = (overview.variants?.[skillId]?.length ?? 0) > 1;
+        return { label: mode === 'notLearned' ? (hasMultipleVariants ? 'Not learned (neither variant)' : 'Not learned') : hasMultipleVariants ? (active ? 'Either activated (learned)' : 'Learned, not activated') : (active ? 'Activated' : 'Not activated (learned)'), apps, isTotal: active, variantId: null, observationUnit: 'umas', cohort: mode === 'notLearned' ? 'notLearned' : active ? 'activatedAny' : 'activatedNeither', cellsByStrategy: cells, total: { apps, wins } };
     };
     const variantRows: SerializedSkillWinBreakdownRow[] = [];
     if (overview.variants) {

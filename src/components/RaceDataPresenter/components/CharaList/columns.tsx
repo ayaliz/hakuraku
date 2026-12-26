@@ -2,6 +2,7 @@ import React from "react";
 import { OverlayTrigger, Tooltip } from "react-bootstrap";
 import * as UMDatabaseUtils from "../../../../data/UMDatabaseUtils";
 import UMDatabaseWrapper from "../../../../data/UMDatabaseWrapper";
+import { getSkillPointCost } from "../../../../data/skillPoints";
 import {
     getColorForSpurtDelay,
     runningStyleLabel,
@@ -274,7 +275,7 @@ const InfoIcon = ({ id, tip }: { id: string; tip: string }) => (
         placement="bottom"
         overlay={<Tooltip id={id}>{tip}</Tooltip>}
     >
-        <span className="header-info col-info-icon">ⓘ</span>
+        <span className="header-info col-info-icon">i</span>
     </OverlayTrigger>
 );
 
@@ -282,26 +283,14 @@ const InfoIcon = ({ id, tip }: { id: string; tip: string }) => (
 const StatsCell: React.FC<{ row: CharaTableData }> = ({ row }) => {
 
     const skillBreakdown = row.trainedChara.skills.map(cs => {
-        const base = UMDatabaseWrapper.skillNeedPoints[cs.skillId] ?? 0;
-        let upgrade = 0;
-        if (UMDatabaseWrapper.skills[cs.skillId]?.rarity === 2) {
-            const lastDigit = cs.skillId % 10;
-            const flippedId = lastDigit === 1 ? cs.skillId + 1 : cs.skillId - 1;
-            upgrade = UMDatabaseWrapper.skillNeedPoints[flippedId] ?? 0;
-        } else if (UMDatabaseWrapper.skills[cs.skillId]?.rarity === 1 && cs.skillId % 10 === 1) {
-            const pairedId = cs.skillId + 1;
-            if (UMDatabaseWrapper.skills[pairedId]?.rarity === 1) {
-                upgrade = UMDatabaseWrapper.skillNeedPoints[pairedId] ?? 0;
-            }
-        }
-        return { name: UMDatabaseWrapper.skillNameWithEnglishFallback(cs.skillId), base, upgrade, total: base + upgrade };
+        return { name: UMDatabaseWrapper.skillNameWithEnglishFallback(cs.skillId), ...getSkillPointCost(cs.skillId) };
     }).filter(s => s.total > 0);
 
     const spTooltip = (
         <Tooltip id={`sp-breakdown-${row.frameOrder}`}>
             <div className="col-tooltip-sm">
                 {skillBreakdown.map((s, i) => (
-                    <div key={i}>{s.name}: {s.upgrade > 0 ? `${s.base}+${s.upgrade}` : s.base}</div>
+                    <div key={i}>{s.name}: {s.parts.join('+')}</div>
                 ))}
             </div>
         </Tooltip>
@@ -333,7 +322,7 @@ const predictionColumn: CharaColumnDef = {
             Pred Win{' '}
             <InfoIcon
                 id="tooltip-predicted-win"
-                tip="Estimated win chance for each uma. It considers stats, learned skills, running style, mood, gate draws and the context of the other umas in the room."
+                tip="Estimated win chance for each uma."
             />
         </span>
     ),
@@ -362,7 +351,7 @@ function createWorldTransformColumn(minLoss: number, maxLoss: number): CharaColu
                 WT{' '}
                 <InfoIcon
                     id="tooltip-world-transform"
-                    tip="Distance lost to the world transform from lane changes and outside lanes on corners. Detailed simulations use the simulator's exact accumulated value; recorded races use an estimate."
+                    tip="Distance lost to the world transform from lane changes and outside lanes on corners."
                 />
             </span>
         ),
@@ -453,7 +442,7 @@ const baseCharaTableColumns: CharaColumnDef[] = [
                 Time{' '}
                 <InfoIcon
                     id="tooltip-time"
-                    tip="The first value is finish time, second value is the distance to the previous finisher at the moment they finish. Note that the finish time uses the real race simulation time, the ingame time is highly inaccurate."
+                    tip="Finish time and gap to the previous finisher at the line. Uses actual simulation time rather than the inaccurate in-game time."
                 />
             </span>
         ),
@@ -491,7 +480,7 @@ const baseCharaTableColumns: CharaColumnDef[] = [
                 Delay{' '}
                 <InfoIcon
                     id="tooltip-start-delay"
-                    tip="Ingame, a start delay of 80ms or worse is marked as a late start. However, the most devastating effect of high start delay is the loss of 1 frame of acceleration which already occurs at 66ms, so any start that loses that frame of acceleration is marked as a late start here."
+                    tip="Ingame, a start delay of 80ms or worse is marked as a late start. However, here any start slower than 66ms is considered late since the most devastating effect of high start delay is the loss of 1 frame of acceleration which happens at that value."
                 />
             </span>
         ),
@@ -512,7 +501,7 @@ const baseCharaTableColumns: CharaColumnDef[] = [
                 Last spurt{' '}
                 <InfoIcon
                     id="tooltip-spurt-delay"
-                    tip="If an Uma performed a full last spurt, you should see a spurt delay < 3m as well as an observed speed matching the theoretical speed. (Theoretical speed calculation requires the correct track to be selected; see the top left of Replay.) This data may look messed up for career races due to the hidden +400 stat modifier."
+                    tip="If an uma performed a full last spurt, you should see a spurt delay < 3m as well as an observed speed matching the theoretical speed."
                 />
             </span>
         ),
@@ -688,7 +677,7 @@ const baseCharaTableColumns: CharaColumnDef[] = [
                             <div className="late-heal-warning">
                                 <strong>Potential spurt issue</strong>
                                 <div className="late-heal-warning-text">
-                                    Spare HP at 2/3 was under 10, so a negative spurt may be hidden by duel speed even though the observed sample looks faster than theoretical.
+                                    Spare HP at 2/3 was under 10, so a reduced spurt may be masked by dueling speed even though observed speed looks higher than expected.
                                 </div>
                             </div>
                         )}
@@ -710,7 +699,7 @@ const baseCharaTableColumns: CharaColumnDef[] = [
                 HP Result{' '}
                 <InfoIcon
                     id="tooltip-hp-result"
-                    tip="Shows remaining HP if an Uma made it to the finish without running out of HP. Detailed simulations use exact final HP, exhaustion distance, and accumulated HP shortfall; recorded races estimate missing HP from observed last spurt speed."
+                    tip="Remaining HP at finish, or missing HP if the uma ran out early."
                 />
             </span>
         ),
@@ -746,7 +735,7 @@ const baseCharaTableColumns: CharaColumnDef[] = [
                 Duel{' '}
                 <InfoIcon
                     id="tooltip-dueling"
-                    tip="Time this Uma spent dueling. Detailed simulations use exact simulator timings; recorded races use an estimate."
+                    tip="Time this uma spent dueling."
                 />
             </span>
         ),
@@ -763,7 +752,7 @@ const baseCharaTableColumns: CharaColumnDef[] = [
                 Downhill{' '}
                 <InfoIcon
                     id="tooltip-downhill"
-                    tip="Time this Uma spent in downhill mode. Detailed simulations use exact simulator timings; recorded races use an estimate."
+                    tip="Time this uma spent in downhill mode."
                 />
             </span>
         ),
@@ -802,7 +791,7 @@ const baseCharaTableColumns: CharaColumnDef[] = [
                 Pace{' '}
                 <InfoIcon
                     id="tooltip-pace"
-                    tip="Time this Uma spent in Pace Up, Pace Up EX, Speed Up, or Overtake modes, and Pace Down mode. Detailed simulations use exact simulator timings; recorded races use an estimate."
+                    tip="Time this uma spent in Pace Up, Pace Up EX, Speed Up, or Overtake modes, and Pace Down mode."
                 />
             </span>
         ),

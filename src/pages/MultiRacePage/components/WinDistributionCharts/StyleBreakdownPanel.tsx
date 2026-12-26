@@ -26,7 +26,7 @@ export function StyleBreakdownPanel({ strategyStats, totalRaces, strategyColors,
                     Style Breakdown
                     <InfoTooltip
                         id="style-breakdown-info"
-                        tip={usageCounts ? "Win% is the style's share of wins in the full simulation. Share% is its share of Uma slots across each player's best active team." : `A style's win share exceeding its ${shareDescription} means its win rate is above average.`}
+                        tip={usageCounts ? `Win% is the style's share of total wins. ${shareLabel} is how often it appears across players' best teams.` : `If Win% is higher than ${shareDescription}, this style wins more often than average.`}
                     />
                 </span>
             </div>

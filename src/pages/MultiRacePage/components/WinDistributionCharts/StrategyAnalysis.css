@@ -58,8 +58,9 @@
 
 /* Saturation panel header variant: tighter gap + less bottom margin */
 .sa-panel-header--sat {
-    gap: 8px;
+    gap: 6px 8px;
     margin-bottom: 4px;
+    flex-wrap: wrap;
 }
 
 .sa-toggle-row {
@@ -68,21 +69,23 @@
 
 /* Info icon (ⓘ help tooltip trigger) */
 .sa-info-icon {
-    font-size: 10px;
-    font-weight: 600;
-    font-family: inherit;
-    color: #718096;
-    border: 1px solid #718096;
-    border-radius: 4px;
-    padding: 1px 5px;
+    font-size: 11px;
+    font-weight: 700;
+    font-style: italic;
+    font-family: Georgia, serif;
+    color: #8a99ad;
+    border: 1px solid #59697d;
+    border-radius: 50%;
+    width: 16px;
+    height: 16px;
+    padding: 0;
     background: transparent;
     display: inline-flex;
     align-items: center;
     justify-content: center;
     cursor: help;
     flex-shrink: 0;
-    line-height: 1.1;
-    min-height: 16px;
+    line-height: 1;
     appearance: none;
     outline: none;
 }
@@ -347,9 +350,9 @@
 
 .sa-sat-legend {
     display: flex;
-    gap: 6px 12px;
+    gap: 4px 12px;
     margin-left: auto;
-    flex-wrap: nowrap;
+    flex-wrap: wrap;
 }
 
 .sa-sat-legend-item {
@@ -470,6 +473,12 @@
     border: 1px solid #4a5568;
     display: flex;
     flex-direction: column;
+}
+
+@media (max-width: 1360px) {
+    .sa-comp-section {
+        flex: 1 1 100%;
+    }
 }
 
 .sa-comp-header {
@@ -723,11 +732,24 @@
     grid-template-columns: 58px 142px;
 }
 
+.sa-stcp-header {
+    align-items: center;
+    flex-wrap: wrap;
+    row-gap: 8px;
+}
+
 .sa-stcp-header-controls {
     margin-left: auto;
     color: #a0aec0;
     font-size: 11px;
     font-weight: 500;
+}
+
+@media (max-width: 560px) {
+    .sa-stcp-header-controls {
+        width: 100%;
+        margin-left: 0;
+    }
 }
 
 .sa-reps-pop-toggle {
@@ -825,7 +847,7 @@
     border-radius: 3px;
     overflow: hidden;
     flex-shrink: 0;
-    background: #2d3748;
+    background: transparent;
     box-sizing: border-box;
     /* border set inline — dynamic strategy color */
 }

@@ -44,7 +44,7 @@ export function UmaUsageRows({ usage, data, strategyColors, onTeams, limit }: {
                     <div className="sa-sb-bar-label">Style</div>
                     <div className="sa-sb-track sa-sb-track--win ca-usage-track" aria-label={`${name} style breakdown`}>
                     {STRATEGY_DISPLAY_ORDER.map(style => row.styles.find(pair => pair.style === style)).filter(pair => pair && pair.players > 0).map(pair => {
-                        const pct = pair!.players / row.players * 100;
+                        const pct = pair!.players / row.styles.reduce((sum, style) => sum + style.players, 0) * 100;
                         const color = strategyColors[pair!.style] ?? '#718096';
                         const label = `${STRATEGY_NAMES[pair!.style]}: ${pct.toFixed(1)}% (${pair!.players.toLocaleString('en-US')} players)`;
                         return <button type="button" key={pair!.style} className="ca-usage-segment"
@@ -58,7 +58,7 @@ export function UmaUsageRows({ usage, data, strategyColors, onTeams, limit }: {
                     <div className="sa-sb-value ca-bar-value-wide" aria-hidden="true" />
                 </div>
                 <div className="sa-sb-bar-row">
-                    <div className="sa-sb-bar-label" title="Share of players whose best team uses this Uma outfit, with all styles combined.">Usage</div>
+                    <div className="sa-sb-bar-label" title={usage.cardPlayers ? "Unique players with this uma on one of their teams." : "Share of players whose best team uses this uma."}>Usage</div>
                     <div className="sa-sb-track sa-sb-track--pick">
                         <div className="sa-sb-bar-fill sa-sb-bar-fill--pick" style={{ width: `${row.usagePct / maxUsagePct * 100}%` }} />
                     </div>

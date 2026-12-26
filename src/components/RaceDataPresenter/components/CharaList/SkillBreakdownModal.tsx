@@ -4,7 +4,62 @@ import { CharaTableData } from './types';
 import AssetLoader from "../../../../data/AssetLoader";
 import GameDataLoader from "../../../../data/GameDataLoader";
 import { getSkillDef } from "../../../RaceReplay/utils/SkillDataUtils";
+import { courseCornerNumber } from '../../../RaceReplay/utils/courseCornerNumber';
 import './SkillBreakdownModal.css';
+import { layoutTrackLabels } from './trackLabelLayout';
+
+interface DistanceMarker {
+    distance: number;
+    text: string;
+    slope?: boolean;
+    color?: string;
+}
+
+const TrackDistanceMarkers: React.FC<{
+    markers: DistanceMarker[];
+    totalDistance: number;
+    onLabelSpace: (height: number) => void;
+}> = ({ markers, totalDistance, onLabelSpace }) => {
+    const container = React.useRef<HTMLDivElement>(null);
+    const [layout, setLayout] = React.useState<ReturnType<typeof layoutTrackLabels>>([]);
+    React.useLayoutEffect(() => {
+        const element = container.current;
+        if (!element) return;
+        const measure = () => {
+            const width = element.getBoundingClientRect().width;
+            if (width <= 0) return;
+            const texts = element.querySelectorAll<HTMLElement>('[data-distance-label]');
+            const next = layoutTrackLabels(markers.map((marker, index) => ({
+                position: marker.distance / totalDistance * width,
+                width: texts[index].getBoundingClientRect().width,
+                preferredRow: marker.slope ? 1 : 0,
+            })), width);
+            setLayout(next);
+            onLabelSpace(Math.max(34, ...next.map(label => (label.row + 1) * 17 + 4)));
+        };
+        measure();
+        const observer = new ResizeObserver(measure);
+        observer.observe(element);
+        return () => observer.disconnect();
+    }, [markers, totalDistance, onLabelSpace]);
+    return <div className="sbm-distance-markers" ref={container}>
+        {markers.map((marker, index) => {
+            const row = layout[index]?.row ?? (marker.slope ? 1 : 0);
+            const top = -(row + 1) * 17;
+            return <React.Fragment key={`${marker.text}-${index}`}>
+                <div className={marker.slope ? 'sbm-slope-line' : 'sbm-marker-line'} style={{
+                    left: `${marker.distance / totalDistance * 100}%`,
+                    top: top + 15, height: `calc(100% + ${-top - 15}px)`,
+                    ...(marker.color ? { backgroundColor: marker.color, opacity: 0.6 } : {}),
+                }} />
+                <div data-distance-label className={marker.slope ? 'sbm-slope-text' : 'sbm-marker-text'} style={{
+                    left: layout[index] ? `${layout[index].left}px` : `${marker.distance / totalDistance * 100}%`,
+                    top, color: marker.color,
+                }}>{marker.text}</div>
+            </React.Fragment>;
+        })}
+    </div>;
+};
 
 interface SkillBreakdownModalProps {
     show: boolean;
@@ -13,10 +68,57 @@ interface SkillBreakdownModalProps {
     courseId?: number;
 }
 
+const SegmentDistanceLabels: React.FC<{
+    distances: number[];
+    totalDistance: number;
+    onLabelSpace: (height: number) => void;
+}> = ({ distances, totalDistance, onLabelSpace }) => {
+    const container = React.useRef<HTMLDivElement>(null);
+    const [layout, setLayout] = React.useState<ReturnType<typeof layoutTrackLabels>>([]);
+    const [height, setHeight] = React.useState(18);
+    React.useLayoutEffect(() => {
+        const element = container.current;
+        if (!element) return;
+        const measure = () => {
+            const width = element.getBoundingClientRect().width;
+            if (width <= 0) return;
+            const texts = element.querySelectorAll<HTMLElement>('[data-segment-distance]');
+            const next = layoutTrackLabels(distances.map((distance, index) => ({
+                position: distance / totalDistance * width,
+                width: texts[index].getBoundingClientRect().width,
+                preferredRow: 0,
+            })), width);
+            const nextHeight = Math.max(18, ...next.map(label => (label.row + 1) * 14 + 4));
+            setLayout(next);
+            setHeight(nextHeight);
+            onLabelSpace(nextHeight);
+        };
+        measure();
+        const observer = new ResizeObserver(measure);
+        observer.observe(element);
+        return () => observer.disconnect();
+    }, [distances, totalDistance, onLabelSpace]);
+    return <div className="sbm-segment-distances" ref={container} style={{ height }}>
+        {distances.map((distance, index) => {
+            const row = layout[index]?.row ?? 0;
+            return <React.Fragment key={distance}>
+                <div className="sbm-segment-distance-tick" style={{
+                    left: `${distance / totalDistance * 100}%`, height: row * 14 + 3,
+                }} />
+                <div data-segment-distance className="sbm-segment-label" style={{
+                    left: layout[index] ? `${layout[index].left}px` : `${distance / totalDistance * 100}%`,
+                    top: row * 14 + 3,
+                }}>{Math.round(distance)}m</div>
+            </React.Fragment>;
+        })}
+    </div>;
+};
+
 const TrackVisualization: React.FC<{
     courseId?: number;
     totalDistance: number;
-}> = ({ courseId, totalDistance }) => {
+    onLabelSpace: (height: number) => void;
+}> = ({ courseId, totalDistance, onLabelSpace }) => {
     if (!courseId) return null;
     let courseData: any;
     try {
@@ -61,7 +163,15 @@ const TrackVisualization: React.FC<{
 
     const pathD = `M 0 ${h} ` + pathObj.map(p => `L ${(p.x / totalDistance) * 100} ${getY(p.y)}`).join(" ") + ` L 100 ${h} Z`;
 
-    const markers = [p1, p2, p3];
+    const markers: DistanceMarker[] = [p1, p2, p3].map(distance => ({ distance, text: `${Math.round(distance)}m` }));
+    for (const distance of sortedPoints.filter(p => p > 0 && p < totalDistance)) {
+        const slope = (courseData.slopes || []).find((s: any) =>
+            (s.start === distance || s.start + s.length === distance) && s.slope !== 0);
+        if (!slope) continue;
+        const isUp = slope.slope > 0;
+        markers.push({ distance, text: `${isUp ? '↑' : '↓'}${Math.round(distance)}m`, slope: true,
+            color: isUp ? '#fbbf24' : '#60a5fa' });
+    }
 
     return (
         <div className="sbm-vis-wrapper">
@@ -79,28 +189,7 @@ const TrackVisualization: React.FC<{
                         <rect x={`${(p3 / totalDistance) * 100}`} y="0" width={`${((totalDistance - p3) / totalDistance) * 100}`} height="40" fill="#EF4444" opacity="0.8" />
                     </g>
                 </svg>
-                {markers.map((m, i) => (
-                    <React.Fragment key={i}>
-                        <div className="sbm-marker-line" style={{ left: `${(m / totalDistance) * 100}%` }} />
-                        <div className="sbm-marker-text" style={{ left: `${(m / totalDistance) * 100}%` }}>{Math.round(m)}m</div>
-                    </React.Fragment>
-                ))}
-                {sortedPoints.filter(p => p > 0 && p < totalDistance).map((p, i) => {
-                    const slopesAround = (courseData.slopes || []).filter((s: any) => s.start === p || s.start + s.length === p);
-                    if (slopesAround.length === 0) return null;
-                    const validSlope = slopesAround.find((s: any) => s.slope !== 0);
-                    if (!validSlope) return null;
-                    const isUp = validSlope.slope > 0;
-                    const color = isUp ? '#fbbf24' : '#60a5fa'; // Blue for downhill, orange for uphill
-                    const icon = isUp ? '↑' : '↓';
-
-                    return (
-                        <React.Fragment key={`slope-${i}`}>
-                            <div className="sbm-slope-line" style={{ left: `${(p / totalDistance) * 100}%`, backgroundColor: isUp ? 'rgba(251,191,36,0.6)' : 'rgba(96,165,250,0.6)' }} />
-                            <div className="sbm-slope-text" style={{ left: `${(p / totalDistance) * 100}%`, color }}>{icon}{Math.round(p)}m</div>
-                        </React.Fragment>
-                    );
-                })}
+                <TrackDistanceMarkers markers={markers} totalDistance={totalDistance} onLabelSpace={onLabelSpace} />
             </div>
         </div>
     );
@@ -109,6 +198,8 @@ const TrackVisualization: React.FC<{
 const SkillBreakdownModal: React.FC<SkillBreakdownModalProps> = ({ show, onHide, charaData, courseId }) => {
     const totalDistance = charaData.raceDistance;
     const [hoveredIdx, setHoveredIdx] = React.useState<number | null>(null);
+    const [labelSpace, setLabelSpace] = React.useState(28);
+    const [segmentLabelSpace, setSegmentLabelSpace] = React.useState(18);
 
     // Sort events by time
     const rawEvents = (charaData.skillEvents ?? [])
@@ -138,10 +229,13 @@ const SkillBreakdownModal: React.FC<SkillBreakdownModalProps> = ({ show, onHide,
 
     return (
         <Modal show={show} onHide={onHide} size="lg" centered>
-            <Modal.Header closeButton>
+            <Modal.Header closeButton closeVariant="white">
                 <Modal.Title>Skill Activation Breakdown</Modal.Title>
             </Modal.Header>
-            <div className="sbm-header-container">
+            <div className="sbm-header-container" style={{
+                '--sbm-label-space': `${labelSpace}px`,
+                '--sbm-segment-label-space': `${segmentLabelSpace}px`,
+            } as React.CSSProperties}>
                 {/* Left Labels Column */}
                 <div className="sbm-labels">
                     <div className="sbm-label-course">
@@ -149,29 +243,28 @@ const SkillBreakdownModal: React.FC<SkillBreakdownModalProps> = ({ show, onHide,
                     </div>
                     {charaData.positionHistory && charaData.positionHistory.length > 0 && (
                         <div className="sbm-label-pos">
-                            Current Position
+                            Race Position
                         </div>
                     )}
                 </div>
 
                 <div className="sbm-visualizer">
-                    <TrackVisualization courseId={courseId} totalDistance={totalDistance} />
+                    <TrackVisualization courseId={courseId} totalDistance={totalDistance} onLabelSpace={setLabelSpace} />
                     {(() => {
                         let courseData: any;
                         try { courseData = GameDataLoader.courseData[courseId!]; } catch { return null; }
                         const segments: { start: number; end: number; type: 'straight' | 'corner'; label: string; fullLabel: string }[] = [];
                         const corners = courseData?.corners || [];
                         corners.forEach((c: any, index: number) => {
-                            const isFinal = index === corners.length - 1;
-                            const label = isFinal ? 'FC' : `C${index + 1}`;
-                            const fullLabel = isFinal ? 'Final Corner' : `Corner ${index + 1}`;
+                            const number = courseCornerNumber(index, corners.length);
+                            const label = `C${number}`;
+                            const fullLabel = `Corner ${number}`;
                             segments.push({ start: c.start, end: c.start + c.length, type: 'corner', label, fullLabel });
                         });
                         const straights = courseData?.straights || [];
                         straights.forEach((s: any, index: number) => {
-                            const isFinal = index === straights.length - 1;
-                            const label = isFinal ? 'FS' : `S${index + 1}`;
-                            const fullLabel = isFinal ? 'Final Straight' : `Straight ${index + 1}`;
+                            const label = `S${index + 1}`;
+                            const fullLabel = `Straight ${index + 1}`;
                             segments.push({ start: s.start, end: s.end, type: 'straight', label, fullLabel });
                         });
                         segments.sort((a, b) => a.start - b.start);
@@ -184,6 +277,7 @@ const SkillBreakdownModal: React.FC<SkillBreakdownModalProps> = ({ show, onHide,
                                         if (widthPct <= 0) return null;
                                         return (
                                             <div key={i} className="sbm-segment" style={{
+                                                left: `${s.start / totalDistance * 100}%`,
                                                 width: `${widthPct}%`,
                                                 backgroundColor: s.type === 'straight' ? '#A3E635' : '#10B981',
                                                 borderRight: i < validSegments.length - 1 ? '1px solid rgba(0,0,0,0.2)' : 'none',
@@ -193,11 +287,11 @@ const SkillBreakdownModal: React.FC<SkillBreakdownModalProps> = ({ show, onHide,
                                         );
                                     })}
                                 </div>
-                                {validSegments.filter(s => s.start > 0).map((s, i) => (
-                                    <div key={`m-${i}`} className="sbm-segment-label" style={{ left: `${(s.start / totalDistance) * 100}%` }}>
-                                        {Math.round(s.start)}m
-                                    </div>
-                                ))}
+                                <SegmentDistanceLabels
+                                    distances={Array.from(new Set([0, ...validSegments.map(s => s.start), totalDistance])).sort((a, b) => a - b)}
+                                    totalDistance={totalDistance}
+                                    onLabelSpace={setSegmentLabelSpace}
+                                />
                             </div>
                         );
                     })()}
@@ -365,7 +459,7 @@ const SkillBreakdownModal: React.FC<SkillBreakdownModalProps> = ({ show, onHide,
                                             }
                                         >
                                             <span className="sbm-item-info">
-                                                ⓘ
+                                                i
                                             </span>
                                         </OverlayTrigger>
                                     )}

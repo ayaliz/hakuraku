@@ -1,41 +1,12 @@
-import UMDatabaseWrapper from "../../../../data/UMDatabaseWrapper";
 import AssetLoader from "../../../../data/AssetLoader";
+import { formatFactor, getFactorCategory, getFactorColor } from "../../../../data/VeteransHelper";
+export { formatFactor, getFactorColor };
 import { AggregatedFactor, ParentEntry } from "./types";
 
 const LOW_HP_NEGATIVE_SPURT_THRESHOLD = 10;
 const POSITIVE_SPURT_DIFF_SUSPICION_THRESHOLD = 0.05;
 
-const getFactorCategory = (factorId: number): number => {
-    const idStr = String(factorId);
-    const length = idStr.length;
 
-    if (length === 3) return 1;
-    if (length === 4) return 2;
-    if (length === 8) return 3;
-    if (length === 7 && (idStr.startsWith('1') || idStr.startsWith('3'))) return 4;
-    return 5;
-};
-
-export const getFactorColor = (factorId: number): string => {
-    const category = getFactorCategory(factorId);
-    switch (category) {
-        case 1: return 'rgb(55, 183, 244)'; // Blue
-        case 2: return 'rgb(255, 118, 178)'; // Pink/Red
-        case 3: return 'rgb(120, 208, 96)';  // Green
-        case 4: return 'rgb(200, 162, 200)'; // Purple
-        default: return '#fff';
-    }
-};
-
-export const formatFactor = (factorId: number): { name: string; level: number } | null => {
-    const level = factorId % 100;
-    const textData = UMDatabaseWrapper.getTextData(147, factorId);
-
-    if (textData?.text && textData.category === 147) {
-        return { name: textData.text, level };
-    }
-    return null;
-};
 
 export const getCharaImageUrl = (cardId: number): string => {
     return AssetLoader.getCharaThumb(cardId) ?? "";

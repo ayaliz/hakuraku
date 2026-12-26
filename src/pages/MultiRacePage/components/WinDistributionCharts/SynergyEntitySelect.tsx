@@ -31,7 +31,7 @@ const SynergyEntitySelect: React.FC<SynergyEntitySelectProps> = ({
     onChange,
     strategyColors,
     allowEmpty = false,
-    emptyLabel = "Any Uma",
+    emptyLabel = "Any uma",
     emptyStrategyLabel = "Any outfit / style",
     selectedOverride,
 }) => {
@@ -91,7 +91,11 @@ const SynergyEntitySelect: React.FC<SynergyEntitySelectProps> = ({
                     <span className="syn-select-name">{selected?.charaName ?? emptyLabel}</span>
                     <span className="syn-select-strategy" style={{ color: selectedStratColor }}>{selectedStrategy}</span>
                 </span>
-                <span className="syn-select-arrow">v</span>
+                <span className={`syn-select-arrow${open ? " is-open" : ""}`} aria-hidden="true">
+                    <svg width="12" height="12" viewBox="0 0 12 12" fill="none">
+                        <path d="M2.5 4.5L6 8L9.5 4.5" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
+                    </svg>
+                </span>
             </button>
 
             {open && (

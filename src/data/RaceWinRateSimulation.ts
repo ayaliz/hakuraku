@@ -1,4 +1,4 @@
-import { adjustStat } from "../components/RaceReplay/utils/speedCalculations";
+import { adjustStat, HP_STRATEGY_COEFFICIENT as HP_STRATEGY_COEFFICIENT_1BASED } from "./racePhysics";
 
 export type RaceWinRateBatchStatus = "queued" | "running" | "cancel_requested" | "completed" | "cancelled" | "failed";
 
@@ -77,6 +77,7 @@ export type RaceWinRateBatch = {
         races: RaceWinRateRace[];
     };
     error: string | null;
+    warning?: string | null;
     links: {
         status: string;
         heartbeat: string;
@@ -86,6 +87,16 @@ export type RaceWinRateBatch = {
 
 export function isActiveRaceWinRateBatch(batch: RaceWinRateBatch | undefined): boolean {
     return batch?.status === "queued" || batch?.status === "running" || batch?.status === "cancel_requested";
+}
+
+/** Keep actual team membership; neither team size nor repeated character cards define a team. */
+export function raceWinRateTeamGroups(teams: RaceWinRateTeam[], runners: RaceWinRateRunner[]) {
+    return teams.map((team, teamIndex) => ({
+        team, teamIndex,
+        runners: runners.filter(runner => Number.isInteger(runner.teamIndex)
+            ? runner.teamIndex === teamIndex : runner.teamId === team.teamId)
+            .sort((a, b) => a.memberIndex - b.memberIndex || a.slot - b.slot),
+    }));
 }
 
 /** Map a race's source-indexed gates (or legacy fixed gates) back to lobby slots. */
@@ -170,11 +181,11 @@ export function extraMaxHpNeeded(
 }
 
 const HP_STRATEGY_COEFFICIENT: Record<number, number> = {
-    0: 0.95,  // Nige
-    1: 0.89,  // Senkou
-    2: 1.0,   // Sashi
-    3: 0.995, // Oikomi
-    4: 0.86,  // Oonige
+    0: HP_STRATEGY_COEFFICIENT_1BASED[1], // Nige
+    1: HP_STRATEGY_COEFFICIENT_1BASED[2], // Senkou
+    2: HP_STRATEGY_COEFFICIENT_1BASED[3], // Sashi
+    3: HP_STRATEGY_COEFFICIENT_1BASED[4], // Oikomi
+    4: HP_STRATEGY_COEFFICIENT_1BASED[5], // Oonige
 };
 
 /**

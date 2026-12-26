@@ -523,7 +523,7 @@ export function useCanvasOverlay(
                         ?? `Uma ${referenceSpan.referenceHorseIndex + 1}`
                     : undefined,
                 positionKeepDecision: recentDecision
-                    ? `${decisionMode}: ${recentDecision.outcome}${decisionRoll}`
+                    ? `${decisionMode}: ${({ Started: "Started", FailedRoll: "Failed roll", Rejected: "Rejected", NoMode: "No mode" } as Record<string, string>)[recentDecision.outcome] ?? recentDecision.outcome}${decisionRoll}`
                     : undefined,
                 speedUpCheckRange: speedUpRanges.get(idx),
             });

@@ -60,6 +60,10 @@ function skillName(skillId: number): string {
     return UMDatabaseWrapper.skillNameWithEnglishFallback(skillId);
 }
 
+const FAN_COUNT_SCALING_SKILL_IDS = new Set([210071, 210072]); // I Wanna Win with You, On the Way to Our Dream
+const CAREER_WIN_SCALING_SKILL_IDS = new Set([210061, 210062]); // Radiant Star, Glittering Star
+const RUNNING_STYLE_ICON_NAMES: Record<number, string> = { 1: 'front', 2: 'pace', 3: 'late', 4: 'end' };
+
 function SkillIcon({ skillId }: { skillId: number }) {
     const url = getSkillIconUrl(skillId);
     return url ? <img src={url} alt="" loading="lazy" /> : <span className="sim-lobby-skill-placeholder" aria-hidden="true">◇</span>;
@@ -100,8 +104,12 @@ export default function LobbyRunnerEditor({ data, initial, catalog, createMode =
     }, [catalog.skills, edit.skills.length, selectedFamilies, selectedIds, skillSearch]);
     const uniqueId = edit.uniqueSkillId;
     const selectedCard = data.cards[edit.cardId];
+    const hasFanScalingSkill = edit.skills.some(([skillId]) => FAN_COUNT_SCALING_SKILL_IDS.has(skillId));
+    const hasWinScalingSkill = edit.skills.some(([skillId]) => CAREER_WIN_SCALING_SKILL_IDS.has(skillId));
     const validStats = edit.stats.every(value => Number.isInteger(value) && value >= LOBBY_STAT_MIN && value <= LOBBY_STAT_MAX);
-    const validFans = Number.isInteger(edit.fanCount) && edit.fanCount! >= 0 && edit.fanCount! <= 2147483647;
+    const validFans = !hasFanScalingSkill || (Number.isInteger(edit.fanCount) && edit.fanCount! >= 0 && edit.fanCount! <= 2147483647);
+    const validWins = !hasWinScalingSkill || (Number.isInteger(edit.singleModeWinCount) && edit.singleModeWinCount! >= 0 && edit.singleModeWinCount! <= 2147483647);
+    const canSubmit = validStats && validFans && validWins;
     const [exportError, setExportError] = useState('');
     const exportUma = () => {
         try {
@@ -117,7 +125,7 @@ export default function LobbyRunnerEditor({ data, initial, catalog, createMode =
             document.body.appendChild(link); link.click(); link.remove();
             window.setTimeout(() => URL.revokeObjectURL(url), 1000);
             setExportError('');
-        } catch (cause) { setExportError(cause instanceof Error ? cause.message : 'Could not export Uma.'); }
+        } catch (cause) { setExportError(cause instanceof Error ? cause.message : 'Could not export uma.'); }
     };
 
     const toggleUmaMenu = (show: boolean) => {
@@ -152,7 +160,12 @@ export default function LobbyRunnerEditor({ data, initial, catalog, createMode =
         if (selectedIds.has(skillId)) return;
         setEdit(previous => {
             const skills = replaceLobbySkillFamily(previous.skills, skillId);
-            return skills.length <= LOBBY_MAX_EDITABLE_SKILLS ? { ...previous, skills } : previous;
+            if (skills.length > LOBBY_MAX_EDITABLE_SKILLS) return previous;
+            return {
+                ...previous,
+                skills,
+                ...(CAREER_WIN_SCALING_SKILL_IDS.has(skillId) && previous.singleModeWinCount === undefined ? { singleModeWinCount: 20 } : {}),
+            };
         });
         setSkillSearch('');
         requestAnimationFrame(() => skillSearchRef.current?.focus());
@@ -187,8 +200,8 @@ export default function LobbyRunnerEditor({ data, initial, catalog, createMode =
     return <Modal show onHide={onClose} size="xl" centered scrollable className="sim-runner-editor" aria-labelledby="sim-runner-editor-title">
         <Modal.Header closeButton closeVariant="white">
             <div className="sim-runner-editor-heading">
-                <Portrait card={edit.cardId} name={selectedCard?.name ?? 'Selected Uma'} />
-                <Modal.Title id="sim-runner-editor-title">{createMode ? 'Add custom Uma' : 'Edit race build'}</Modal.Title>
+                <Portrait card={edit.cardId} name={selectedCard?.name ?? 'Selected uma'} />
+                <Modal.Title id="sim-runner-editor-title">{createMode ? 'Add custom uma' : 'Edit race build'}</Modal.Title>
             </div>
         </Modal.Header>
         <Modal.Body>
@@ -206,7 +219,7 @@ export default function LobbyRunnerEditor({ data, initial, catalog, createMode =
                                         ref={umaSearchRef}
                                         type="search"
                                         value={umaSearch}
-                                        aria-label="Search Umas"
+                                        aria-label="Search umas"
                                         placeholder="Search uma"
                                         onChange={event => setUmaSearch(event.target.value)}
                                         onKeyDown={handleUmaSearchKeyDown}
@@ -226,17 +239,33 @@ export default function LobbyRunnerEditor({ data, initial, catalog, createMode =
                                         <span>{cardCharacterName(cardId, card)}</span>
                                     </Dropdown.Item>;
                                 })}
-                                {filteredCards.length === 0 && <span className="sim-lobby-uma-empty" role="status">No matching Uma.</span>}
+                                {filteredCards.length === 0 && <span className="sim-lobby-uma-empty" role="status">No matching uma.</span>}
                             </Dropdown.Menu>
                         </Dropdown>
                     </label>
-                    <div className="sim-lobby-unique-skill">
+                    <div className="sim-lobby-unique-skill" title={`Unique skill ID: ${uniqueId}`}>
                         <SkillIcon skillId={uniqueId} />
-                        <div><span>Unique skill</span><strong>{skillName(uniqueId)}</strong><small>ID {uniqueId}</small></div>
+                        <div><span>Unique skill</span><strong>{skillName(uniqueId)}</strong></div>
                         <label>Level<select value={edit.uniqueSkillLevel} onChange={event => setEdit(previous => ({ ...previous, uniqueSkillLevel: Number(event.target.value) }))}>
                             {Array.from({ length: 6 }, (_, index) => index + 1).map(level => <option key={level} value={level}>Lv. {level}</option>)}
                         </select></label>
                     </div>
+                    {hasFanScalingSkill && <>
+                        <label className="sim-runner-editor-field sim-lobby-fan-count">Fan count
+                            <input type="number" min={0} max={2147483647} step={1}
+                                value={Number.isNaN(edit.fanCount) ? '' : (edit.fanCount ?? '')}
+                                onChange={event => setEdit(previous => ({ ...previous, fanCount: event.target.value === '' ? NaN : Number(event.target.value) }))} />
+                        </label>
+                        {!validFans && <p className="sim-query-error" role="alert">Fan count must be a whole number from 0 to 2,147,483,647.</p>}
+                    </>}
+                    {hasWinScalingSkill && <>
+                        <label className="sim-runner-editor-field sim-lobby-fan-count">Career wins
+                            <input type="number" min={0} max={2147483647} step={1}
+                                value={edit.singleModeWinCount === undefined || Number.isNaN(edit.singleModeWinCount) ? '' : edit.singleModeWinCount}
+                                onChange={event => setEdit(previous => ({ ...previous, singleModeWinCount: event.target.value === '' ? NaN : Number(event.target.value) }))} />
+                        </label>
+                        {!validWins && <p className="sim-query-error" role="alert">Career wins must be a whole number from 0 to 2,147,483,647.</p>}
+                    </>}
                 </section>
 
                 <section className="sim-runner-editor-section">
@@ -245,12 +274,6 @@ export default function LobbyRunnerEditor({ data, initial, catalog, createMode =
                         <input type="number" min={LOBBY_STAT_MIN} max={LOBBY_STAT_MAX} step={1} value={Number.isNaN(edit.stats[index]) ? '' : edit.stats[index]} onChange={event => setStat(index, event.target.value)} />
                     </label>)}</div>
                     {!validStats && <p className="sim-query-error" role="alert">Every stat must be a whole number from {LOBBY_STAT_MIN} to {LOBBY_STAT_MAX}.</p>}
-                    <label className="sim-runner-editor-field sim-lobby-fan-count">Fan count
-                        <input type="number" min={0} max={2147483647} step={1}
-                            value={Number.isNaN(edit.fanCount) ? '' : edit.fanCount}
-                            onChange={event => setEdit(previous => ({ ...previous, fanCount: event.target.value === '' ? NaN : Number(event.target.value) }))} />
-                    </label>
-                    {!validFans && <p className="sim-query-error" role="alert">Fan count must be a whole number from 0 to 2147483647.</p>}
                     <div className="sim-lobby-race-settings">
                         <div className="sim-lobby-aptitude-editor">{aptitudeFields.map(([label, aptitudeIndex]) => {
                             const currentRank = edit.aptitudes[aptitudeIndex];
@@ -273,37 +296,49 @@ export default function LobbyRunnerEditor({ data, initial, catalog, createMode =
                                 </Dropdown>
                             </div>;
                         })}</div>
-                        <label className="sim-lobby-running-style">Running style
-                            <select value={edit.runningStyle} onChange={event => setEdit(previous => ({
-                                ...previous,
-                                runningStyle: Number(event.target.value) as LobbyRunnerEdit['runningStyle'],
-                            }))}>
-                                {LOBBY_RUNNING_STYLES.map(style => <option key={style} value={style}>{STRATEGY_NAMES[style]}</option>)}
-                            </select>
-                        </label>
+                        <div className="sim-lobby-running-style">
+                            <span>Running style</span>
+                            <div className="sim-lobby-style-picker" role="radiogroup" aria-label="Running style">
+                                {LOBBY_RUNNING_STYLES.map(style => {
+                                    const active = edit.runningStyle === style;
+                                    const icon = AssetLoader.getStatIcon(RUNNING_STYLE_ICON_NAMES[style] ?? 'front');
+                                    return <button
+                                        key={style}
+                                        type="button"
+                                        role="radio"
+                                        aria-checked={active}
+                                        aria-label={STRATEGY_NAMES[style]}
+                                        title={STRATEGY_NAMES[style]}
+                                        className={`sim-lobby-style-btn${active ? ' is-active' : ''}`}
+                                        onClick={() => setEdit(previous => ({ ...previous, runningStyle: style }))}
+                                    >
+                                        {icon ? <img src={icon} alt="" /> : <span>{STRATEGY_NAMES[style]}</span>}
+                                    </button>;
+                                })}
+                            </div>
+                        </div>
                     </div>
                 </section>
 
                 <section className="sim-runner-editor-section sim-runner-editor-skills">
                     <header><h3>Learned skills - {edit.skills.length}/{LOBBY_MAX_EDITABLE_SKILLS}</h3></header>
                     <div className="sim-lobby-skill-search">
-                        <label htmlFor="sim-lobby-skill-search">Add a skill</label>
-                        <input ref={skillSearchRef} id="sim-lobby-skill-search" type="search" value={skillSearch} onChange={event => setSkillSearch(event.target.value)} onKeyDown={handleSkillSearchKeyDown} aria-controls="sim-lobby-skill-results" aria-expanded={Boolean(skillSearch.trim())} placeholder="Search by skill name or ID" />
+                        <input ref={skillSearchRef} id="sim-lobby-skill-search" type="search" aria-label="Add a skill" value={skillSearch} onChange={event => setSkillSearch(event.target.value)} onKeyDown={handleSkillSearchKeyDown} aria-controls="sim-lobby-skill-results" aria-expanded={Boolean(skillSearch.trim())} placeholder="Add a skill by name or ID..." />
                         {skillSearch.trim() && <div ref={skillResultsRef} id="sim-lobby-skill-results" className="sim-lobby-skill-results">{availableSkills.length ? availableSkills.map((skill, index) => <button key={skill.skillId} type="button" onKeyDown={event => handleSkillResultKeyDown(event, index)} onClick={() => addSkill(skill.skillId)}>
                             <SkillIcon skillId={skill.skillId} /><span><strong>{skill.name}</strong><small>{skill.skillId}</small></span><b aria-hidden="true">+</b>
-                        </button>) : <span>No other matching skill in this dataset.</span>}</div>}
+                        </button>) : <span>No matching skills found.</span>}</div>}
                     </div>
-                    <div className="sim-lobby-selected-skills">{edit.skills.map(([skillId]) => <div key={skillId}>
-                        <SkillIcon skillId={skillId} /><span><strong>{skillName(skillId)}</strong><small>ID {skillId}</small></span>
-                        <button type="button" className="sim-link" onClick={() => removeSkill(skillId)} aria-label={`Remove ${skillName(skillId)}`}>Remove</button>
+                    <div className="sim-lobby-selected-skills">{edit.skills.map(([skillId]) => <div key={skillId} title={`${skillName(skillId)} (ID ${skillId})`}>
+                        <SkillIcon skillId={skillId} /><span><strong>{skillName(skillId)}</strong></span>
+                        <button type="button" className="sim-lobby-skill-remove" onClick={() => removeSkill(skillId)} aria-label={`Remove ${skillName(skillId)}`} title="Remove skill">×</button>
                     </div>)}</div>
                 </section>
             </div>
         </Modal.Body>
         <Modal.Footer>
             {exportError && <p className="sim-query-error" role="alert">{exportError}</p>}
-            <button type="button" className="sim-link" onClick={() => setEdit(initialEdit())}>Reset this editor</button>
-            <div><button type="button" className="sim-button sim-button-secondary" disabled={!validStats || !validFans} onClick={exportUma}>Export Uma</button><button type="button" className="sim-button sim-button-secondary" onClick={onClose}>Cancel</button><button type="button" className="sim-button" disabled={!validStats || !validFans} onClick={() => onSave(edit)}>{createMode ? 'Add Uma' : 'Save changes'}</button></div>
+            <button type="button" className="sim-link" onClick={() => setEdit(initialEdit())}>Reset changes</button>
+            <div><button type="button" className="sim-button sim-button-secondary" disabled={!canSubmit} onClick={exportUma}>Export uma</button><button type="button" className="sim-button sim-button-secondary" onClick={onClose}>Cancel</button><button type="button" className="sim-button" disabled={!canSubmit} onClick={() => onSave(edit)}>{createMode ? 'Add uma' : 'Save changes'}</button></div>
         </Modal.Footer>
     </Modal>;
 }

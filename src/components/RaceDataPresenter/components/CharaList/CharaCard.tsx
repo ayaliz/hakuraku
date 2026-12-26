@@ -119,10 +119,11 @@ const CharaTable: React.FC<CharaTableProps> = ({ data, courseId, showPredictionC
                                         <div className="dashboard-panel panel-skills">
                                             <div
                                                 className="dashboard-panel-header"
+                                                title="Click for skill activation breakdown"
                                                 onClick={() => setSelectedSkillRow(row)}
                                             >
                                                 <span>Skills ({row.trainedChara.skills.length})</span>
-                                                <span className="skills-breakdown-hint">Click for breakdown</span>
+                                                <span className="skills-breakdown-hint">View breakdown ›</span>
                                             </div>
                                             <div className="skills-list" onClick={() => setSelectedSkillRow(row)}>
                                                 {(() => {
@@ -237,7 +238,7 @@ const CharaTable: React.FC<CharaTableProps> = ({ data, courseId, showPredictionC
                                             {row.modifiedInLobby && (
                                                 <div className="lobby-modified-build-note">
                                                     <strong>Modified in Lobby Builder</strong>
-                                                    <span>The original support deck and parents do not describe this edited build, so they are omitted.</span>
+                                                    <span>Stats or skills were edited.</span>
                                                 </div>
                                             )}
 
@@ -392,7 +393,7 @@ function getMissedSkillBadge(lotteryResult: SkillLotteryResult | undefined): { l
         return {
             label: "✕",
             className: "failed failed-condition",
-            title: "No wit check required; the activation condition was not met.",
+            title: "The activation condition was not met.",
         };
     }
 

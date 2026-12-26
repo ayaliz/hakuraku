@@ -36,7 +36,6 @@ const NotesPage       = lazyWithReload(() => import("./pages/NotesPage"),       
 const SetupGuidePage  = lazyWithReload(() => import("./pages/SetupGuidePage"),  "SetupGuidePage");
 const VeteransPage      = lazyWithReload(() => import("./pages/VeteransPage"),      "VeteransPage");
 const ShopRefreshPage   = lazyWithReload(() => import("./pages/ShopRefreshPage"),  "ShopRefreshPage");
-const InheritanceFactorsPage = lazyWithReload(() => import("./pages/InheritanceFactorsPage"), "InheritanceFactorsPage");
 const AuthPage        = lazyWithReload(() => import("./pages/AuthPage"),        "AuthPage");
 const AccountPage     = lazyWithReload(() => import("./pages/AccountPage"),     "AccountPage");
 const PrivacyPolicyPage = lazyWithReload(() => import("./pages/PrivacyPolicyPage"), "PrivacyPolicyPage");
@@ -48,7 +47,7 @@ const SIMDATA_API_BASE = rawSimDataApiBase === "same-origin" ? "" : rawSimDataAp
 const PAGE_META: Record<string, { title: string; description?: string; noIndex?: boolean }> = {
     veterans: {
         title: "Veterans",
-        description: "Browse veteran Umamusume race entries and their training, stats, skills and results.",
+        description: "Browse veteran umas and their training, stats, skills and results.",
     },
     racedata: {
         title: "Race Analysis",
@@ -68,7 +67,7 @@ const PAGE_META: Record<string, { title: string; description?: string; noIndex?:
     },
     masterdata: {
         title: "Master Data",
-        description: "Search the Umamusume master database: skills, Umas, support cards, races and their raw effect values.",
+        description: "Search the Umamusume master database: skills, umas, support cards, races and their raw effect values.",
     },
     notes: {
         title: "Research Notes",
@@ -77,10 +76,6 @@ const PAGE_META: Record<string, { title: string; description?: string; noIndex?:
     shopRefresh: {
         title: "Shop Refresh",
         description: "Crowdsourced Umamusume shop refresh data.",
-    },
-    inheritanceFactors: {
-        title: "Inheritance Factors",
-        description: "Umamusume inheritance factor data and spark analysis.",
     },
     auth: { title: "Log In", noIndex: true },
     account: { title: "Account", noIndex: true },
@@ -148,10 +143,7 @@ export default function App() {
                     <Alert.Heading>Failed to load local game data</Alert.Heading>
                     <p className="mb-2">{loadError}</p>
                     <p className="mb-0">
-                        Make sure the repository includes the required files in
-                        <code> public/data/</code>, especially
-                        <code> umdb.binarypb.gz</code> and
-                        <code> gamedata.bin.gz</code>.
+                        Could not load the game data files. Try refreshing the page or clearing your browser cache.
                     </p>
                 </Alert>
             </Container>
@@ -159,7 +151,7 @@ export default function App() {
     }
 
     if (!umdbLoaded) {
-        return <div><Spinner animation="border" /> Loading UMDatabase...</div>;
+        return <div className="d-flex justify-content-center align-items-center gap-2 py-5"><Spinner animation="border" size="sm" /> <span>Loading game data...</span></div>;
     }
 
     return <BrowserRouter>
@@ -171,8 +163,12 @@ export default function App() {
 
 function AppShell() {
     const { loading, authenticated, user } = useAuth();
+    const location = useLocation();
     const [umaLogsBadgeLabel, setUmaLogsBadgeLabel] = useState("Check this out!");
     const [latestNote, setLatestNote] = useState<NoteEntry | null>(null);
+    const isAuthRoute = location.pathname === "/auth";
+    const isRegisterMode = isAuthRoute && new URLSearchParams(location.search).get("mode") === "register";
+    const isLoginMode = isAuthRoute && !isRegisterMode;
 
     useEffect(() => {
         const controller = new AbortController();
@@ -212,15 +208,14 @@ function AppShell() {
         return () => controller.abort();
     }, []);
 
-    return <>
-        <Navbar className="haku-nav" variant="dark" expand="lg">
+    return <div className="haku-app-shell">
+        <Navbar className="haku-nav" variant="dark" expand="lg" collapseOnSelect>
             <Container>
                 <Navbar.Brand as={Link} to="/">Hakuraku</Navbar.Brand>
                 <Navbar.Toggle aria-controls="basic-navbar-nav" />
 
                 <Navbar.Collapse id="basic-navbar-nav">
-                    <Nav className="me-auto">
-                        <Nav.Link as={NavLink} to="/" end>Home</Nav.Link>
+                    <Nav className="me-auto align-items-lg-center">
                         <Nav.Link as={NavLink} to="/veterans">Veterans</Nav.Link>
                         <Nav.Link as={NavLink} to="/racedata">Race Analysis</Nav.Link>
                         <Nav.Link as={NavLink} to="/multirace">Multi-Race Analysis</Nav.Link>
@@ -253,8 +248,8 @@ function AppShell() {
                             <Nav.Link as={NavLink} to="/account">{user.accountName}</Nav.Link>
                         ) : (
                             <>
-                                <Nav.Link as={NavLink} to="/auth?mode=register">Register</Nav.Link>
-                                <Nav.Link as={NavLink} to="/auth">Log in</Nav.Link>
+                                <Nav.Link as={Link} to="/auth?mode=register" active={isRegisterMode}>Register</Nav.Link>
+                                <Nav.Link as={Link} to="/auth" active={isLoginMode}>Log in</Nav.Link>
                             </>
                         )}
                     </Nav>
@@ -262,7 +257,7 @@ function AppShell() {
             </Container>
         </Navbar>
 
-        <Container>
+        <Container className="haku-main">
             <Suspense fallback={<div className="p-4 text-center"><Spinner animation="border" /></div>}>
                 <Routes>
                     <Route path="/veterans" element={withMeta(PAGE_META.veterans, <VeteransPage />)} />
@@ -276,12 +271,18 @@ function AppShell() {
                     <Route path="/notes/:noteId" element={withMeta(PAGE_META.notes, <NotesPage />)} />
                     <Route path="/notes" element={withMeta(PAGE_META.notes, <NotesPage />)} />
                     <Route path="/shop-refresh" element={withMeta(PAGE_META.shopRefresh, <ShopRefreshPage />)} />
-                    <Route path="/inheritance-factors" element={withMeta(PAGE_META.inheritanceFactors, <InheritanceFactorsPage />)} />
                     <Route path="/auth" element={withMeta(PAGE_META.auth, <AuthPage />)} />
                     <Route path="/account" element={withMeta(PAGE_META.account, <AccountPage />)} />
                     <Route path="/accounts" element={withMeta(PAGE_META.account, <AccountPage />)} />
                     <Route path="/privacy" element={withMeta(PAGE_META.privacy, <PrivacyPolicyPage />)} />
                     <Route path="/" element={<Home />} />
+                    <Route path="*" element={
+                        <div className="py-5 text-center">
+                            <h2>Page not found</h2>
+                            <p className="text-secondary">The page you're looking for doesn't exist.</p>
+                            <Link to="/" className="btn btn-outline-light btn-sm">Back to Home</Link>
+                        </div>
+                    } />
                 </Routes>
             </Suspense>
         </Container>
@@ -342,7 +343,7 @@ function AppShell() {
                 </div>
             </Container>
         </footer>
-    </>;
+    </div>;
 }
 
 function Home() {
@@ -351,7 +352,7 @@ function Home() {
             <PageMeta
                 title="Hakuraku"
                 appendSiteName={false}
-                description="Umamusume race analysis and room match data"
+                description="Umamusume race analysis and simulated Champions Meeting data"
             />
             <div className="home-promo-card">
                 <img src={import.meta.env.BASE_URL + 'assets/sky.webp'} alt="Sky" className="home-promo-img" />

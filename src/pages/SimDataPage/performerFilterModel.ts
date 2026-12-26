@@ -41,7 +41,7 @@ export function legacyFilterOption(value: TeamMatcher, cards: Record<number, Car
     const cardId = value.card ?? Number(Object.keys(cards).find((id) => cards[Number(id)].chara === value.chara) ?? 0);
     const card = cards[cardId];
     if (!card && value.style === undefined) return undefined;
-    const name = card?.name ?? "Any Uma";
+    const name = card?.name ?? "Any uma";
     const detail = value.card !== undefined
         ? "Any style"
         : value.chara !== undefined && value.style !== undefined
@@ -69,9 +69,9 @@ export function buildPerformerFilterOptions(pairs: Pair[]): FilterOption[] {
         matcher: { style },
         cardId: 0,
         charaId: 0,
-        name: "Any Uma",
+        name: "Any uma",
         detail: STRATEGY_NAMES[style],
-        search: `any character ${STRATEGY_NAMES[style]}`.toLowerCase(),
+        search: `any uma character ${STRATEGY_NAMES[style]}`.toLowerCase(),
         style,
         popularity: Number.MAX_SAFE_INTEGER,
     }));

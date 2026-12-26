@@ -89,7 +89,7 @@ const DoubleProcTable: React.FC<DoubleProcTableProps> = ({ breakdown }) => {
             return <span className="swb-empty">-</span>;
         }
         const title = observed && summary?.doubleProcEntries !== undefined && summary.learnedEntries !== undefined
-            ? `${summary.doubleProcEntries.toLocaleString()} of ${summary.learnedEntries.toLocaleString()} learned runner entries activated at least twice`
+            ? `${summary.doubleProcEntries.toLocaleString('en-US')} of ${summary.learnedEntries.toLocaleString('en-US')} ${summary.learnedEntries === 1 ? 'uma' : 'umas'} activated twice`
             : undefined;
         return <strong className="swb-double-proc-rate" title={title}>{(rate * 100).toFixed(1)}%</strong>;
     };
@@ -98,7 +98,7 @@ const DoubleProcTable: React.FC<DoubleProcTableProps> = ({ breakdown }) => {
         <div className="swb-container">
             <div className="swb-header">{observed
                 ? 'Observed double-proc rate'
-                : 'Estimated frequency for two proc opportunities during a race'}</div>
+                : 'Observed double proc frequency'}</div>
             <table className="swb-table">
                 <thead>
                     <tr>

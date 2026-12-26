@@ -154,9 +154,7 @@ const RaceGraph: React.FC<RaceGraphProps> = ({
     function makeTemptationModePlotArea(from: number, to: number, mode: RaceSimulateHorseFrameData_TemptationMode): MarkArea2DDataItemOption {
         return [
             {
-                name: mode === RaceSimulateHorseFrameData_TemptationMode.NULL
-                    ? "Temptation (no style shift)"
-                    : `Temptation ${RaceSimulateHorseFrameData_TemptationMode[mode] ?? mode}`,
+                name: ({ [RaceSimulateHorseFrameData_TemptationMode.NULL]: "Rushed", [RaceSimulateHorseFrameData_TemptationMode.POSITION_NIGE]: "Rushed (Front)", [RaceSimulateHorseFrameData_TemptationMode.POSITION_SENKO]: "Rushed (Pace)", [RaceSimulateHorseFrameData_TemptationMode.POSITION_SASHI]: "Rushed (Late)", [RaceSimulateHorseFrameData_TemptationMode.BOOST]: "Rushed (Boost)" } as Record<number, string>)[mode] ?? "Rushed",
                 xAxis: from,
                 itemStyle: { color: 'rgba(255, 255, 0, 0.1)' },
             },
@@ -263,14 +261,14 @@ const RaceGraph: React.FC<RaceGraphProps> = ({
     const options: ECOption = {
         grid: [
             {
-                height: '49%',
-                top: '5%',
+                height: '44%',
+                top: '8%',
                 left: '8%',
                 right: '5%',
             },
             {
                 top: '60%',
-                height: '30%',
+                height: '27%',
                 left: '8%',
                 right: '5%',
             },
@@ -284,8 +282,9 @@ const RaceGraph: React.FC<RaceGraphProps> = ({
         },
         xAxis: [
             {
-                name: "Time",
+                name: "Time (s)",
                 nameLocation: "middle",
+                nameGap: 24,
                 type: "value",
                 min: "dataMin",
                 max: (value) => Math.ceil(value.max * 100) / 100,
@@ -294,6 +293,8 @@ const RaceGraph: React.FC<RaceGraphProps> = ({
                 gridIndex: 1,
                 type: "value",
                 position: "top",
+                axisLabel: { show: false },
+                axisTick: { show: false },
                 min: "dataMin",
                 max: (value) => Math.ceil(value.max * 100) / 100,
             },
@@ -302,7 +303,7 @@ const RaceGraph: React.FC<RaceGraphProps> = ({
             { type: "value" },
             { gridIndex: 1, type: "value" },
         ],
-        legend: { show: true },
+        legend: { show: true, top: 8 },
         series: [
             {
                 name: "Speed",
@@ -373,6 +374,7 @@ const RaceGraph: React.FC<RaceGraphProps> = ({
         dataZoom: {
             type: 'slider',
             xAxisIndex: [0, 1],
+            bottom: 10,
             moveHandleSize: 10,
             handleSize: '120%',
         },

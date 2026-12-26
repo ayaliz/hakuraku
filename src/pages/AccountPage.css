@@ -58,9 +58,27 @@
     border-bottom-color: transparent;
 }
 
+.account-secondary-btn {
+    background-color: #2c3645 !important;
+    border: 1px solid #4f627a !important;
+    color: #e2e8f0 !important;
+}
+
+.account-secondary-btn:hover,
+.account-secondary-btn:focus-visible {
+    background-color: #374457 !important;
+    border-color: #647b97 !important;
+    color: #ffffff !important;
+}
+
 .account-danger-caret {
-    opacity: 0.55;
-    font-size: 0.68rem;
+    opacity: 0.7;
+    transition: transform 0.16s ease;
+    flex-shrink: 0;
+}
+
+.account-danger-caret.is-open {
+    transform: rotate(180deg);
 }
 
 .account-danger-body {
@@ -80,7 +98,7 @@
 }
 
 .account-race-card:hover {
-    border-color: rgba(96, 165, 250, 0.35);
+    border-color: rgba(101, 210, 131, 0.35);
     background: rgba(17, 24, 39, 0.82);
 }
 
@@ -99,14 +117,6 @@
     text-transform: uppercase;
 }
 
-.account-race-card-label--win {
-    color: #86efac;
-}
-
-.account-race-card-label--loss {
-    color: #fca5a5;
-}
-
 .account-race-card-date {
     color: #64748b;
     font-size: 0.78rem;
@@ -118,25 +128,6 @@
     font-weight: 400;
 }
 
-.account-race-card-submeta {
-    margin-top: 3px;
-    color: #64748b;
-    font-size: 0.8rem;
-}
-
-.account-dataset-list {
-    display: flex;
-    flex-direction: column;
-    gap: 18px;
-}
-
-.account-dataset-card {
-    border: 1px solid rgba(148, 163, 184, 0.16);
-    border-radius: 14px;
-    padding: 14px;
-    background: rgba(15, 23, 42, 0.4);
-}
-
 .account-section-header {
     display: flex;
     align-items: flex-start;
@@ -144,34 +135,6 @@
     gap: 16px;
     flex-wrap: wrap;
     margin-bottom: 14px;
-}
-
-.account-dataset-head {
-    display: flex;
-    align-items: flex-start;
-    justify-content: space-between;
-    gap: 16px;
-    flex-wrap: wrap;
-    margin-bottom: 14px;
-}
-
-.account-dataset-title {
-    color: #f8fafc;
-    font-size: 1rem;
-    font-weight: 700;
-}
-
-.account-dataset-meta {
-    margin-top: 4px;
-    color: #94a3b8;
-    font-size: 0.82rem;
-}
-
-.account-dataset-actions {
-    display: flex;
-    gap: 8px;
-    flex-wrap: wrap;
-    align-items: center;
 }
 
 .account-race-lineup {

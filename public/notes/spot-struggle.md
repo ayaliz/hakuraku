@@ -1,5 +1,7 @@
 # Spot struggle duration and exit conditions
 
+> **Note:** This writeup is kept up for historical purposes. The updated [mechanics document](https://docs.google.com/document/d/15VzW9W2tXBBTibBRbZ8IVpW6HaMX8H0RP03kq6Az7Xg/edit?tab=t.0#heading=h.5l523bk8k3vz) is currently the most complete and accurate resource for these mechanics.
+
 This note documents a few discrepancies I found while testing spot struggle. The short version is that the known speed and HP effects appear to work as expected, but the duration seems to be scaled by Front Runner aptitude. I also suspect that one of the constants previously documented as an Oonige-specific entry range is actually used as an exit condition.
 
 ## Baseline mechanics

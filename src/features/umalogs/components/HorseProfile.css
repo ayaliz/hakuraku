@@ -52,7 +52,7 @@
     height: 80px;
     border-radius: 50%;
     overflow: hidden;
-    background: var(--haku-bg-0);
+    background: transparent;
     flex-shrink: 0;
     margin-bottom: 10px;
 }
@@ -136,7 +136,7 @@
     height: 120px;
     border-radius: 50%;
     overflow: hidden;
-    background: var(--haku-bg-2);
+    background: transparent;
     flex-shrink: 0;
 }
 
@@ -236,7 +236,7 @@
     overflow: hidden;
     border: 2px solid #4a5568;
     flex-shrink: 0;
-    background: #1a202c;
+    background: transparent;
 }
 
 .fup-teammate-portrait img {

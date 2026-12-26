@@ -323,7 +323,7 @@ export default function AuthPage() {
 
     return (
         <div className="auth-shell">
-            <div className="auth-grid">
+            <div className={user ? "auth-grid" : "auth-grid auth-grid--single"}>
                 <Card className="auth-panel">
                     <Card.Body>
                         <h1>{panelTitle}</h1>
@@ -370,7 +370,7 @@ export default function AuthPage() {
                                         value={accountName}
                                         autoComplete="username"
                                         onChange={(event) => setAccountName(event.target.value)}
-                                        placeholder="Choose a public account name"
+                                        placeholder="Choose an account name"
                                         required
                                     />
                                 </Form.Group>
@@ -433,11 +433,11 @@ export default function AuthPage() {
                                             required
                                         />
                                     </Form.Group>
-                                    <div className="d-flex gap-2 flex-wrap">
+                                    <div className="d-flex align-items-center gap-3 flex-wrap">
                                         <Button type="submit" disabled={submitting}>
                                             {submitting ? "Resetting..." : "Set new password"}
                                         </Button>
-                                        <Button type="button" variant="outline-light" onClick={() => switchMode("login")}>
+                                        <Button type="button" variant="link" className="auth-text-link" onClick={() => switchMode("login")}>
                                             Back to login
                                         </Button>
                                     </div>
@@ -454,11 +454,11 @@ export default function AuthPage() {
                                             required
                                         />
                                     </Form.Group>
-                                    <div className="d-flex gap-2 flex-wrap">
+                                    <div className="d-flex align-items-center gap-3 flex-wrap">
                                         <Button type="submit" disabled={submitting}>
                                             {submitting ? "Sending..." : "Send reset link"}
                                         </Button>
-                                        <Button type="button" variant="outline-light" onClick={() => switchMode("login")}>
+                                        <Button type="button" variant="link" className="auth-text-link" onClick={() => switchMode("login")}>
                                             Back to login
                                         </Button>
                                     </div>
@@ -487,63 +487,59 @@ export default function AuthPage() {
                                         required
                                     />
                                 </Form.Group>
-                                <div className="d-flex gap-2 flex-wrap">
+                                <div className="auth-form-actions">
                                     <Button type="submit" disabled={submitting}>
                                         {submitting ? "Signing in..." : "Log in"}
                                     </Button>
-                                    <Button
-                                        type="button"
-                                        variant="outline-light"
-                                        disabled={submitting}
-                                        onClick={() => setResetMode()}
-                                    >
-                                        Forgot password
-                                    </Button>
-                                    <Button
-                                        type="button"
-                                        variant="outline-light"
-                                        disabled={submitting || !email}
-                                        onClick={() => void resendVerification()}
-                                    >
-                                        Resend verification
-                                    </Button>
+                                    <div className="auth-secondary-links">
+                                        <Button
+                                            type="button"
+                                            variant="link"
+                                            className="auth-text-link"
+                                            disabled={submitting}
+                                            onClick={() => setResetMode()}
+                                        >
+                                            Forgot password
+                                        </Button>
+                                        <Button
+                                            type="button"
+                                            variant="link"
+                                            className="auth-text-link"
+                                            disabled={submitting || !email}
+                                            onClick={() => void resendVerification()}
+                                        >
+                                            Resend verification
+                                        </Button>
+                                    </div>
                                 </div>
                             </Form>
                         )}
                     </Card.Body>
                 </Card>
 
-                <Card className="auth-panel">
-                    <Card.Body>
-                        <h2>{user ? "Your account" : "What this gives you"}</h2>
-                        {user ? (
-                            <>
-                                <div className="auth-summary-row">
-                                    <div className="auth-summary-label">Account name</div>
-                                    <div className="auth-summary-value">{user.accountName}</div>
-                                </div>
-                                <div className="auth-summary-row">
-                                    <div className="auth-summary-label">Email</div>
-                                    <div className="auth-summary-value">{user.email}</div>
-                                </div>
-                                <div className="auth-summary-row">
-                                    <div className="auth-summary-label">Verified</div>
-                                    <div className="auth-summary-value">{user.emailVerified ? "Yes" : "No"}</div>
-                                </div>
-                                <div className="auth-summary-row">
-                                    <div className="auth-summary-label">Created</div>
-                                    <div className="auth-summary-value">{new Date(user.createdAt).toLocaleString()}</div>
-                                </div>
-                            </>
-                        ) : (
-                            <ul className="auth-help-list">
-                                <li>View your personal race history from races in the database</li>
-                                <li>Run multi-race analysis on your race history</li>
-                                <li>More to come</li>
-                            </ul>
-                        )}
-                    </Card.Body>
-                </Card>
+                {user ? (
+                    <Card className="auth-panel">
+                        <Card.Body>
+                            <h2>Your account</h2>
+                            <div className="auth-summary-row">
+                                <div className="auth-summary-label">Account name</div>
+                                <div className="auth-summary-value">{user.accountName}</div>
+                            </div>
+                            <div className="auth-summary-row">
+                                <div className="auth-summary-label">Email</div>
+                                <div className="auth-summary-value">{user.email}</div>
+                            </div>
+                            <div className="auth-summary-row">
+                                <div className="auth-summary-label">Verified</div>
+                                <div className="auth-summary-value">{user.emailVerified ? "Yes" : "No"}</div>
+                            </div>
+                            <div className="auth-summary-row">
+                                <div className="auth-summary-label">Created</div>
+                                <div className="auth-summary-value">{new Date(user.createdAt).toLocaleString("en-US")}</div>
+                            </div>
+                        </Card.Body>
+                    </Card>
+                ) : null}
             </div>
         </div>
     );

@@ -116,7 +116,7 @@ const AffinityCalculatorPanel: React.FC<Props> = ({
                         <div className="aff-slot-plus"></div>
                     )}
                 </div>
-                <div className="aff-slot-label">Main Uma</div>
+                <div className="aff-slot-label">Main uma</div>
                 <div className={`aff-slot-sub${mainCharId ? ' filled' : ''}`}>{subLabel}</div>
             </div>
         );
@@ -187,12 +187,12 @@ const AffinityCalculatorPanel: React.FC<Props> = ({
                 animation={false}
             >
                 <Modal.Header closeButton>
-                    <Modal.Title>Select Main Uma</Modal.Title>
+                    <Modal.Title>Select main uma</Modal.Title>
                 </Modal.Header>
                 <Modal.Body>
                     <Form.Control
                         size="sm"
-                        placeholder="Search Umas..."
+                        placeholder="Search umas..."
                         value={mainSearch}
                         onChange={e => setMainSearch(e.target.value)}
                         className="mb-3"

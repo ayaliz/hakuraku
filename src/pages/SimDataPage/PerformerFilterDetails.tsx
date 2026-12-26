@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { Modal } from 'react-bootstrap';
 import AssetLoader from '../../data/AssetLoader';
 import UMDatabaseWrapper from '../../data/UMDatabaseWrapper';
@@ -44,14 +44,13 @@ export default function PerformerFilterDetails({ show, slot, value, catalog, onC
     onClose: () => void; onSave: (value: BuildDetailFilter[]) => void;
 }) {
     const [draft, setDraft] = useState<BuildDetailFilter[]>(value);
-    const [aptitudeModes, setAptitudeModes] = useState<Record<BuildAptitudeField, AptitudeMode>>(defaultAptitudeModes);
-    useEffect(() => {
-        if (!show) return;
-        setDraft(value);
+    // The parent mounts one editor per open slot. Snapshot refreshes must not
+    // replace unsaved edits, even when they supply a new value array.
+    const [aptitudeModes, setAptitudeModes] = useState<Record<BuildAptitudeField, AptitudeMode>>(() => {
         const modes = defaultAptitudeModes();
         for (const filter of value) if (filter.kind === 'aptitude') modes[filter.field] = filter.mode;
-        setAptitudeModes(modes);
-    }, [show, value]);
+        return modes;
+    });
     const skillOptions = useMemo(() => (catalog?.skills ?? Object.keys(UMDatabaseWrapper.skills).map(Number))
         .filter(id => id < 100000 || id >= 200000)
         .map(id => ({

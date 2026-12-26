@@ -493,7 +493,14 @@ const RaceReplay: React.FC<RaceReplayProps> = ({
     useEffect(() => {
         const handleKeyDown = (e: KeyboardEvent) => {
             if (isEditingFrame) return;
-            if (e.key === "ArrowUp") {
+            const target = e.target;
+            if (target instanceof HTMLElement && (
+                target.tagName === "INPUT" || target.tagName === "TEXTAREA" || target.tagName === "SELECT" || target.isContentEditable || Boolean(target.closest('.modal.show'))
+            )) return;
+            if (e.key === " ") {
+                e.preventDefault();
+                playPause();
+            } else if (e.key === "ArrowUp") {
                 e.preventDefault();
                 const currentIdx = interpolatedFrameRef.current.frameIndex;
                 if (currentIdx < frames.length - 1) {
@@ -518,6 +525,10 @@ const RaceReplay: React.FC<RaceReplayProps> = ({
 
         const handleKeyUp = (e: KeyboardEvent) => {
             if (isEditingFrame) return;
+            const target = e.target;
+            if (target instanceof HTMLElement && (
+                target.tagName === "INPUT" || target.tagName === "TEXTAREA" || target.tagName === "SELECT" || target.isContentEditable || Boolean(target.closest('.modal.show'))
+            )) return;
             if (e.key === "ArrowRight" || e.key === "ArrowLeft") {
                 e.preventDefault();
                 setIsPlaying(false);
@@ -531,7 +542,7 @@ const RaceReplay: React.FC<RaceReplayProps> = ({
             window.removeEventListener("keydown", handleKeyDown);
             window.removeEventListener("keyup", handleKeyUp);
         };
-    }, [frames, interpolatedFrameRef, isEditingFrame, setIsPlaying, setPlaybackRate, setRenderTime]);
+    }, [frames, interpolatedFrameRef, isEditingFrame, playPause, setIsPlaying, setPlaybackRate, setRenderTime]);
 
     // Frame jumping and edit logic
     const handleFrameJump = () => {
@@ -553,8 +564,7 @@ const RaceReplay: React.FC<RaceReplayProps> = ({
                     <div className="d-flex flex-column rr-toolbar-left">
                         <div className="d-flex align-items-center">
                             <Form.Label className="mb-0 me-2 rr-track-label">Track:</Form.Label>
-                            <Form.Control
-                                as="select"
+                            <Form.Select
                                 size="sm"
                                 value={selectedTrackId ?? ""}
                                 onChange={(e) => setSelectedTrackId(e.target.value)}
@@ -566,7 +576,7 @@ const RaceReplay: React.FC<RaceReplayProps> = ({
                                         {`Detected Track (${selectedTrackId})`}
                                     </option>
                                 )}
-                            </Form.Control>
+                            </Form.Select>
                         </div>
 
                         <div className="rr-track-status">
@@ -586,7 +596,7 @@ const RaceReplay: React.FC<RaceReplayProps> = ({
                                         </Tooltip>
                                     }
                                 >
-                                    <span className="toggle-info-icon ms-1">ⓘ</span>
+                                    <span className="toggle-info-icon ms-1">i</span>
                                 </OverlayTrigger>
                             </Form.Label>
                             <Form.Control
@@ -595,12 +605,18 @@ const RaceReplay: React.FC<RaceReplayProps> = ({
                                 min={20}
                                 max={400}
                                 step={10}
-                                value={cameraWindow}
-                                onChange={(e: React.ChangeEvent<HTMLInputElement>) => {
+                                defaultValue={cameraWindow}
+                                key={cameraWindow}
+                                onBlur={(e: React.FocusEvent<HTMLInputElement>) => {
                                     const v = parseInt(e.target.value, 10);
-                                    if (!isNaN(v) && v >= MIN_CAMERA_WINDOW && v <= MAX_CAMERA_WINDOW) {
-                                        updateCameraWindow(v);
+                                    if (!isNaN(v)) {
+                                        updateCameraWindow(Math.max(MIN_CAMERA_WINDOW, Math.min(MAX_CAMERA_WINDOW, v)));
+                                    } else {
+                                        e.target.value = String(cameraWindow);
                                     }
+                                }}
+                                onKeyDown={(e: React.KeyboardEvent<HTMLInputElement>) => {
+                                    if (e.key === "Enter") (e.target as HTMLInputElement).blur();
                                 }}
                                 className="rr-window-input"
                             />
@@ -642,7 +658,7 @@ const RaceReplay: React.FC<RaceReplayProps> = ({
                                 onClick={() => setAllToggles(!allTogglesEnabled)}
                                 title={allTogglesEnabled ? "Disable all replay options" : "Enable all replay options"}
                             >
-                                Toggle all
+                                Toggle overlays
                             </Button>
                             <div className="d-flex align-items-center rr-legend-items">
                                 <LegendItem color={STRAIGHT_FILL} label="Straight" />
@@ -682,11 +698,11 @@ const RaceReplay: React.FC<RaceReplayProps> = ({
                                 placement="top"
                                 overlay={
                                     <Tooltip id="frame-interpolation-tooltip">
-                                        For most of the race, we only receive new race frames from the server every second; both this replay (and the game client) interpolate between them to display the race.
+                                        For most of the race, the server only sends a new race frame once per second. Both this replay and the game client interpolate between frames.
                                     </Tooltip>
                                 }
                             >
-                                <span className="toggle-info-icon ms-1">ⓘ</span>
+                                <span className="toggle-info-icon ms-1">i</span>
                             </OverlayTrigger>
                         </div>
 
@@ -715,9 +731,9 @@ const RaceReplay: React.FC<RaceReplayProps> = ({
                         variant="secondary"
                         className="char-vis-toggle-all"
                         onClick={(event) => event.shiftKey ? resetRacerVisibility() : cycleAllRacerVisibility()}
-                        title="Advance every racer to the next visibility state; Shift-click to reset"
+                        title="Cycle all umas to the next visibility state; Shift-click to reset."
                     >
-                        Toggle All
+                        Toggle all
                     </Button>
                     {Object.entries(displayNames).map(([iStr, name]) => {
                         const idx = +iStr;

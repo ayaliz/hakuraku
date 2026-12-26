@@ -1,6 +1,9 @@
 import { useEffect, useMemo, useRef, useState, type Dispatch, type DragEvent, type SetStateAction } from 'react';
 import { Spinner } from 'react-bootstrap';
+import { resolveCardMetadata } from './cardMetadata';
 import RaceWinRateResults from '../../components/RaceWinRateResults';
+import SimulationErrorMessage from '../../components/SimulationErrorMessage';
+import { isSimulationUnavailable, SIMULATION_UNAVAILABLE } from '../../data/SimulationAvailability';
 import { calculateRankScore } from '../../data/TrainedCharaData';
 import { computeSkillPoints } from '../../data/skillPoints';
 import {
@@ -19,12 +22,14 @@ import { insertLobbyImport } from './lobbyImport';
 import {
     createBlankLobbyRunnerEdit,
     createLobbyRunnerEdit,
+    capturedLobbyRunnerKey,
     customLobbyRunnerKey,
     generateLobbySeed,
     isLobbyRunnerEditChanged,
     LOBBY_SEED_MAX,
     LOBBY_SEED_MIN,
     lobbySimulationTeamIds,
+    lobbyTeamResultSource,
     lobbyRunnerSourceMetadata,
     lobbyCustomRunnerBadge,
     stageLobbyRace,
@@ -51,7 +56,7 @@ type Props = {
 };
 
 const moodOptions: [LobbyMood, string][] = [
-    ['random', 'Random per Uma'],
+    ['random', 'Random per uma'],
     ['random-no-awful', 'Random (no Awful)'],
     ['1', 'Awful'],
     ['2', 'Bad'],
@@ -105,7 +110,7 @@ export default function LobbyBuilder({ data, teams, onBrowse, onRemove, onRemove
         const customKey = customLobbyRunnerKey(teamIndex, memberIndex);
         const runner = team?.members[memberIndex];
         return {
-            key: runner ? `${team.id}:${memberIndex}` : customKey,
+            key: runner ? capturedLobbyRunnerKey(teamIndex, memberIndex) : customKey,
             team,
             teamIndex,
             memberIndex,
@@ -116,15 +121,15 @@ export default function LobbyBuilder({ data, teams, onBrowse, onRemove, onRemove
     const runners = runnerSlots.filter(slot => slot.runner || slot.custom);
     const assignedGates = new Set(runners.map(({ key }) => gates[key]).filter((value): value is number => value !== undefined && value !== null));
     const invalidTeam = teams.some(team => team !== null && !liveTeamId.test(team.id));
+    const capturedTeamIds = teams.flatMap(team => team ? [team.id] : []);
+    const duplicateTeam = new Set(capturedTeamIds).size !== capturedTeamIds.length;
     const parsedSeed = seed.trim() === '' ? undefined : Number(seed);
     const invalidSeed = parsedSeed !== undefined && (!Number.isInteger(parsedSeed)
         || parsedSeed < LOBBY_SEED_MIN || parsedSeed > LOBBY_SEED_MAX);
-    const ready = runners.length === 9 && !invalidTeam && !invalidSeed && status !== 'running';
+    const ready = runners.length === 9 && !invalidTeam && !duplicateTeam && !invalidSeed && status !== 'running';
     const batchActive = isActiveRaceWinRateBatch(batch);
     const batchReady = ready && !batchSubmitting && !batchActive;
     const filledCount = runners.length;
-    const occupiedTeamCount = teams.filter(Boolean).length + teams.filter((team, teamIndex) => !team
-        && [0, 1, 2].some(memberIndex => customRunners[customLobbyRunnerKey(teamIndex, memberIndex)])).length;
     const assignedCount = runners.filter(({ key }) => gates[key] !== undefined && gates[key] !== null).length;
     const capturedEditCount = runners.filter(({ key, runner }) => runner && runnerEdits[key] && isLobbyRunnerEditChanged(runner, runnerEdits[key])).length;
     const modifiedCount = runners.filter(({ key, runner }) => lobbyRunnerSourceMetadata(draft, key, runner).modifiedInLobby).length;
@@ -196,7 +201,9 @@ export default function LobbyBuilder({ data, teams, onBrowse, onRemove, onRemove
             isCareer: false,
             gates: runnerSlots.map(({ key }) => gates[key] ?? null),
             ...(runnerOverrides.some(Boolean) ? { runnerOverrides } : {}),
-            ...(parsedSeed === undefined ? {} : { seed: parsedSeed }),
+            // Resolve Random on each submission, rather than reusing the
+            // snapshot's default seed when the field is empty.
+            seed: parsedSeed ?? generateLobbySeed(),
         };
     };
 
@@ -340,6 +347,12 @@ export default function LobbyBuilder({ data, teams, onBrowse, onRemove, onRemove
             if (!raceTab.closed) {
                 raceTab.document.title = 'Race simulation failed';
                 raceTab.document.body.textContent = `Race simulation failed: ${message}`;
+                if (isSimulationUnavailable(message)) {
+                    const link = raceTab.document.createElement('a');
+                    link.href = 'https://uma.moe/'; link.textContent = 'uma.moe';
+                    link.target = '_blank'; link.rel = 'noopener noreferrer';
+                    raceTab.document.body.replaceChildren(`${SIMULATION_UNAVAILABLE} (`, link, ' may be down)');
+                }
             }
             setError(message);
         } finally {
@@ -356,7 +369,7 @@ export default function LobbyBuilder({ data, teams, onBrowse, onRemove, onRemove
         if (!Number.isInteger(race.seed)) return;
         const context = batchReplayContextRef.current;
         if (!context) {
-            setError('The lobby configuration for this batch is no longer available.');
+            setError('The data for this batch is no longer available.');
             return;
         }
         const resolvedGates = raceWinRateBatchGates(batch?.results.runners ?? [], race);
@@ -395,7 +408,7 @@ export default function LobbyBuilder({ data, teams, onBrowse, onRemove, onRemove
                     'Content-Type': 'application/json',
                     'Idempotency-Key': idempotencyKey,
                 },
-                body: JSON.stringify({ ...request, raceCount: 100 }),
+                body: JSON.stringify({ ...request, raceCount: 200 }),
             });
             const next = await readBatchResponse(response);
             if (!next.accessToken) throw new Error('The simulator did not return a batch access token.');
@@ -446,7 +459,7 @@ export default function LobbyBuilder({ data, teams, onBrowse, onRemove, onRemove
             const next = insertLobbyImport(teams, draft, runners, wholeTeam);
             onDraftChange(next);
         }} />}
-        <Panel title={`Lobby - ${filledCount}/9 Umas`} controls={
+        <Panel title={`Lobby - ${filledCount}/9 umas`} controls={
             <div className="sim-lobby-panel-actions">
                 <label>Mood
                     <select value={mood} onChange={event => onDraftChange(previous => ({ ...previous, mood: event.target.value as LobbyMood }))}>{moodOptions.map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select>
@@ -463,7 +476,7 @@ export default function LobbyBuilder({ data, teams, onBrowse, onRemove, onRemove
                     </div>
                 </div>
                 <button type="button" className="sim-button" onClick={onBrowse}>Browse teams</button>
-                <button type="button" className="sim-button" onClick={() => setImporting(true)}>Import uma from file</button>
+                <button type="button" className="sim-button" onClick={() => setImporting(true)}>Import from JSON</button>
                 {capturedEditCount > 0 && <button type="button" className="sim-link" onClick={() => onDraftChange(previous => ({ ...previous, runnerEdits: {} }))}>Reset edits</button>}
                 {filledCount > 0 && <button type="button" className="sim-link" onClick={onClear}>Clear</button>}
             </div>
@@ -477,14 +490,16 @@ export default function LobbyBuilder({ data, teams, onBrowse, onRemove, onRemove
                         edit: customRunners[customLobbyRunnerKey(slot, memberIndex)],
                     }));
                     const hasCustomMembers = customMembers.some(({ edit }) => Boolean(edit));
-                    return team ? <article className="sim-lobby-team" key={team.id}>
+                    const resultSource = lobbyTeamResultSource(teams, draft, slot);
+                    const teamRate = resultSource && <div className="sim-lobby-team-rate" title="Recorded result of the original team"><strong>{percent(resultSource.wins / resultSource.n)}</strong><span>{number(resultSource.wins)} wins in {number(resultSource.n)} races</span></div>;
+                    return team ? <article className="sim-lobby-team" key={slot}>
                         <header><span>Team {slot + 1}</span><button type="button" className="sim-link" onClick={() => onRemove(slot)}>Remove</button></header>
-                        <div className="sim-lobby-team-rate"><strong>{percent(team.wins / team.n)}</strong><span>{number(team.wins)} wins in {number(team.n)} races</span></div>
+                        {teamRate}
                         <ul>{team.members.map((runner, memberIndex) => {
-                            const key = `${team.id}:${memberIndex}`;
+                            const key = capturedLobbyRunnerKey(slot, memberIndex);
                             const edit = runnerEdits[key];
                             const cardId = edit?.cardId ?? runner.card;
-                            const card = data.cards[cardId] ?? data.cards[runner.card];
+                            const card = resolveCardMetadata(data.cards, cardId);
                             const runningStyle = edit?.runningStyle ?? runner.racingStyle;
                             const displayStyle = runner.style === 6 ? 6 : runningStyle;
                             const movable = Boolean(createLobbyRunnerEdit(runner));
@@ -500,23 +515,24 @@ export default function LobbyBuilder({ data, teams, onBrowse, onRemove, onRemove
                             ? <button type="button" className="sim-link" onClick={() => onRemove(slot)}>Remove</button>
                             : <button type="button" className="sim-link" onClick={onBrowse}>Select team</button>}
                         </header>
-                        <div className={`sim-lobby-team-rate${hasCustomMembers ? ' sim-lobby-custom-team-label' : ' sim-lobby-team-rate-spacer'}`} aria-hidden={!hasCustomMembers}><strong>{hasCustomMembers ? 'Custom team' : '\u00a0'}</strong></div>
+                        {teamRate ?? (filledCount > 0 ? <div className={`sim-lobby-team-rate${hasCustomMembers ? ' sim-lobby-custom-team-label' : ' sim-lobby-team-rate-spacer'}`} aria-hidden={!hasCustomMembers}><strong>{hasCustomMembers ? 'Custom team' : '\u00a0'}</strong></div> : null)}
                         <ul>{customMembers.map(({ memberIndex, key, edit }) => {
                             const position = { teamIndex: slot, memberIndex };
                             const dropClass = samePosition(dragTarget, position) ? ' is-drop-target' : '';
-                            if (!edit) return <li key={key} className={`sim-lobby-runner-slot sim-lobby-empty-runner-slot${dropClass}`} {...dropHandlers(position)}><button type="button" className="sim-lobby-add-uma" disabled={!editorCatalog.data} title={editorCatalog.data ? 'Add a custom Uma' : 'Loading editor…'} onClick={() => setEditingKey(key)}>
-                                <span aria-hidden="true">+</span><strong>Add Uma</strong>
+                            if (!edit) return <li key={key} className={`sim-lobby-runner-slot sim-lobby-empty-runner-slot${dropClass}`} {...dropHandlers(position)}><button type="button" className="sim-lobby-add-uma" disabled={!editorCatalog.data} title={editorCatalog.data ? 'Add a custom uma' : 'Loading editor…'} onClick={() => setEditingKey(key)}>
+                                <span aria-hidden="true">+</span><strong>Add uma</strong>
                             </button></li>;
-                            const card = data.cards[edit.cardId];
+                            const card = resolveCardMetadata(data.cards, edit.cardId);
                             return <li key={key} className={`sim-lobby-runner-slot sim-lobby-custom-runner${samePosition(dragging, position) ? ' is-dragging' : ''}${dropClass}`} {...dragHandlers(position, true)} {...dropHandlers(position)}><button type="button" className="sim-lobby-runner-edit" onClick={() => setEditingKey(key)}>
-                                <span className="sim-lobby-drag-handle" aria-hidden="true">⋮⋮</span><Portrait card={edit.cardId} name={card?.name ?? 'Custom Uma'} /><span className="sim-lobby-runner-identity"><strong>{card?.name ?? `Uma ${edit.cardId}`}</strong><StyleLabel style={customRunnerStyles[key] ?? edit.runningStyle} racingStyle={edit.runningStyle} short /></span>
+                                <span className="sim-lobby-drag-handle" aria-hidden="true">⋮⋮</span><Portrait card={edit.cardId} name={card?.name ?? 'Custom uma'} /><span className="sim-lobby-runner-identity"><strong>{card?.name ?? `Uma ${edit.cardId}`}</strong><StyleLabel style={customRunnerStyles[key] ?? edit.runningStyle} racingStyle={edit.runningStyle} short /></span>
                                 {lobbyCustomRunnerBadge(draft, key) && <span className="sim-lobby-modified">{lobbyCustomRunnerBadge(draft, key)}</span>}<span className="sim-lobby-edit-cue">Edit</span>
-                            </button><button type="button" className="sim-link sim-lobby-remove-uma" onClick={() => onRemoveRunner(position)} aria-label={`Remove custom Uma ${memberIndex + 1}`}>Remove</button></li>;
+                            </button><button type="button" className="sim-link sim-lobby-remove-uma" onClick={() => onRemoveRunner(position)} aria-label={`Remove custom uma ${memberIndex + 1}`}>Remove</button></li>;
                         })}</ul>
                     </article>;
                 })}
             </div>
             {invalidTeam && <p className="sim-query-error" role="alert">One of these teams came from the offline archive and cannot be simulated. Remove it and select the live result instead.</p>}
+            {duplicateTeam && <p className="sim-query-error" role="alert">The same team is in multiple slots. Remove the duplicate.</p>}
             {editorCatalog.error && <p className="sim-query-error" role="alert">Build editing is unavailable: {editorCatalog.error} <button type="button" className="sim-link" onClick={editorCatalog.retry}>Retry</button></p>}
         </Panel>
 
@@ -527,7 +543,7 @@ export default function LobbyBuilder({ data, teams, onBrowse, onRemove, onRemove
                         const selected = gates[key] ?? null;
                         const edit = custom ?? runnerEdits[key];
                         const cardId = edit?.cardId ?? runner!.card;
-                        const card = data.cards[cardId] ?? data.cards[runner!.card];
+                        const card = resolveCardMetadata(data.cards, cardId);
                         const runningStyle = edit?.runningStyle ?? runner!.racingStyle;
                         const analyticalStyle = runner?.style ?? customRunnerStyles[key];
                         const displayStyle = analyticalStyle === 6 ? 6 : runningStyle;
@@ -540,26 +556,27 @@ export default function LobbyBuilder({ data, teams, onBrowse, onRemove, onRemove
                         </label>;
                     })}
                 </div>
-            ))}</div> : <p className="sim-empty">Select teams from Archetype Analysis to configure their gates.</p>}
+            ))}</div> : <p className="sim-empty">Add umas to the lobby to configure their gates.</p>}
         </Panel>
 
-        <div className="sim-lobby-run">
-            <div><strong>{filledCount === 9 ? 'Lobby ready' : `${9 - filledCount} more Uma${filledCount === 8 ? '' : 's'} needed`}</strong>{modifiedCount > 0 && <span>{modifiedCount} runner{modifiedCount === 1 ? '' : 's'} custom or modified across {occupiedTeamCount} team{occupiedTeamCount === 1 ? '' : 's'}.</span>}</div>
+        <div className={`sim-lobby-run${filledCount === 9 ? ' is-ready' : ''}`}>
+            <div><strong>{filledCount === 9 ? 'Lobby ready' : `${9 - filledCount} more uma${filledCount === 8 ? '' : 's'} needed`}</strong>{modifiedCount > 0 && <span>{modifiedCount} custom or modified uma{modifiedCount === 1 ? '' : 's'}.</span>}</div>
             <div className="sim-lobby-run-actions">
                 <button type="button" className="sim-button sim-lobby-run-button" disabled={!ready} onClick={runRace}>{status === 'running' ? <><Spinner animation="border" size="sm" /> Simulating…</> : 'Run race'}</button>
                 <button type="button" className="sim-button sim-lobby-batch-button" disabled={!batchReady} onClick={runBatch}>
                     {batchSubmitting && !batchActive
                         ? <><Spinner animation="border" size="sm" /> Starting…</>
-                        : batchActive ? `Running ${batch?.completedRaces ?? 0}/100…` : batch?.status === 'completed' ? 'Run another 100' : 'Run 100 races'}
+                        : batchActive ? `Running ${batch?.completedRaces ?? 0}/${batch?.totalRaces ?? 200}…` : batch?.status === 'completed' ? 'Run another 200' : 'Run 200 races'}
                 </button>
                 {batchActive && <button type="button" className="sim-button sim-lobby-cancel-button" disabled={batchSubmitting || batch?.status === 'cancel_requested'} onClick={cancelBatch}>
                     {batch?.status === 'cancel_requested' ? 'Cancelling…' : 'Cancel batch'}
                 </button>}
             </div>
         </div>
-        {invalidSeed && <p className="sim-query-error" role="alert">Seed must be a whole number from {LOBBY_SEED_MIN.toLocaleString()} to {LOBBY_SEED_MAX.toLocaleString()}.</p>}
-        {error && <p className="sim-query-error" role="alert">{error}</p>}
-        {batchError && <p className="sim-query-error" role="alert">Win-rate estimate failed: {batchError}</p>}
+        {invalidSeed && <p className="sim-query-error" role="alert">Seed must be a whole number from {LOBBY_SEED_MIN.toLocaleString('en-US')} to {LOBBY_SEED_MAX.toLocaleString('en-US')}.</p>}
+        {error && <p className="sim-query-error" role="alert"><SimulationErrorMessage message={error} /></p>}
+        {batchError && <p className="sim-query-error" role="alert"><SimulationErrorMessage message={batchError} prefix="Win-rate estimate failed: " /></p>}
+        {batchActive && displayedBatch?.warning && <p className="sim-query-error" role="alert"><SimulationErrorMessage message={displayedBatch.warning} /></p>}
         {displayedBatch && displayedBatch.status !== 'failed' && <RaceWinRateResults
             batch={displayedBatch}
             exportUrl={`${simDataApiUrl(displayedBatch.links.status)}?export=1`}

@@ -2,6 +2,50 @@
     padding-top: 20px;
 }
 
+.rdp-root .action-bar > .btn-primary {
+    background: #2c6745;
+    border-color: #5d9c76;
+    color: #f0fff5;
+    font-weight: 600;
+}
+
+.rdp-root .action-bar > .btn-primary:hover,
+.rdp-root .action-bar > .btn-primary:focus-visible {
+    background: #367b54;
+    border-color: #6db58a;
+    color: #fff;
+}
+
+.rdp-root .action-bar > .btn-secondary,
+.rdp-root .action-bar .rdp-simulation-menu > .dropdown-toggle {
+    background: #2c3645;
+    border-color: #4f627a;
+    color: #eef4fc;
+    font-weight: 500;
+}
+
+.rdp-root .action-bar > .btn-secondary:hover,
+.rdp-root .action-bar > .btn-secondary:focus-visible,
+.rdp-root .action-bar .rdp-simulation-menu > .dropdown-toggle:hover,
+.rdp-root .action-bar .rdp-simulation-menu > .dropdown-toggle:focus-visible {
+    background: #374457;
+    border-color: #6c83a0;
+    color: #fff;
+}
+
+.rdp-root .action-bar > .btn-outline-secondary {
+    background: rgba(44, 54, 69, 0.35);
+    border-color: #46566b;
+    color: #b8c7d9;
+}
+
+.rdp-root .action-bar > .btn-outline-secondary:hover,
+.rdp-root .action-bar > .btn-outline-secondary:focus-visible {
+    background: #2c3645;
+    border-color: #6c83a0;
+    color: #fff;
+}
+
 .rdp-file-input {
     display: none;
 }

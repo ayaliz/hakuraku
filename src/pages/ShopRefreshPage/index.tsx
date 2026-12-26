@@ -106,10 +106,11 @@ function iconSrc(icon: string) {
 
 function ItemIcon({ item, meta, scatter = false }: { item: ItemStat; meta?: ItemMeta; scatter?: boolean }) {
     const [failed, setFailed] = useState(false);
-    const name = meta?.name ?? `Item ${item.itemId}`;
+    if (failed || !meta?.icon) return null;
+    const name = meta.name ?? `Item ${item.itemId}`;
     return (
-        <div className={`${scatter ? "srp-scatter-point-icon" : "srp-chart-icon"} ${failed || !meta?.icon ? "srp-icon-fallback" : ""}`} data-fallback={name.slice(0, 2).toUpperCase()}>
-            {!failed && meta?.icon && <img src={iconSrc(meta.icon)} alt={name} loading="lazy" onError={() => setFailed(true)} />}
+        <div className={scatter ? "srp-scatter-point-icon" : "srp-chart-icon"}>
+            <img src={iconSrc(meta.icon)} alt={name} loading="lazy" onError={() => setFailed(true)} />
         </div>
     );
 }
@@ -119,7 +120,7 @@ function ExpectedValueChart({ data, itemMeta }: { data: CombinedGroup; itemMeta:
     const maxExpected = Math.max(...items.map((item) => item.appearanceRate / 100 * item.avgCopies), 0.01);
     return (
         <div className="csr-value-panel">
-            <div className="csr-panel-title"><strong>Expected copies per refresh</strong><span>Appearance rate x average copies when spawned</span></div>
+            <div className="csr-panel-title"><strong>Expected copies per refresh</strong></div>
             <div className="csr-value-list">
                 {items.map((item) => {
                     const expected = item.appearanceRate / 100 * item.avgCopies;
@@ -139,8 +140,8 @@ function CountDistribution({ data }: { data: CombinedGroup }) {
             <div className="csr-count-chart" style={{ gridTemplateColumns: `repeat(${data.itemCountDistribution.length}, minmax(0, 1fr))` }}>
                 {data.itemCountDistribution.map((entry) => {
                     const percentage = data.samples ? entry.samples / data.samples * 100 : 0;
-                    const tooltip = `${entry.itemCount} items appeared in ${entry.samples} of ${data.samples} refreshes (${percentage.toFixed(1)}%)`;
-                    return <div key={entry.itemCount} className="csr-count-column" title={tooltip}><div className="csr-count-bar"><i style={{ height: `${entry.samples / max * 100}%` }} /></div><strong>{entry.itemCount}</strong></div>;
+                    const tooltip = `${entry.itemCount} ${entry.itemCount === 1 ? "item" : "items"} appeared in ${entry.samples.toLocaleString("en-US")} of ${data.samples.toLocaleString("en-US")} ${data.samples === 1 ? "refresh" : "refreshes"} (${percentage.toFixed(1)}%)`;
+                    return <div key={entry.itemCount} className="csr-count-column" title={tooltip}><span className="csr-count-pct">{percentage >= 1 ? `${Math.round(percentage)}%` : percentage > 0 ? "<1%" : "0%"}</span><div className="csr-count-bar"><i style={{ height: `${entry.samples / max * 100}%` }} /></div><strong>{entry.itemCount}</strong></div>;
                 })}
             </div>
         </div>
@@ -165,7 +166,7 @@ function ExpectedValueHeatmap({ groups, labels, title, subtitle, itemMeta }: { g
                     const batches = item?.batches ?? 0;
                     const appearanceRate = group.samples ? batches / group.samples * 100 : 0;
                     const tooltip = [
-                        `${batches} of ${group.samples} refreshes contained this item (${appearanceRate.toFixed(1)}%)`,
+                        `${batches.toLocaleString("en-US")} of ${group.samples.toLocaleString("en-US")} refreshes contained this item (${appearanceRate.toFixed(1)}%)`,
                         `${value.toFixed(3)} expected copies per refresh`,
                         item ? `${item.avgCopies.toFixed(2)} average copies when spawned` : null,
                         item ? `Max ${item.maxCopies} copies in one refresh` : null,
@@ -184,7 +185,7 @@ function ResearchGraph({ title, subtitle, data, itemMeta, controls, heatmap }: {
                 <div className="srp-turn-title-row"><div><h2 className="srp-turn-title">{title}</h2><div className="srp-section-subtitle">{subtitle}</div></div><div className="srp-section-meta">{data.avgItems.toFixed(1)} avg new items - {data.items.length} items tracked</div></div>
                 {controls}
             </div>
-            {data.samples ? <><div className="csr-dashboard"><ExpectedValueChart data={data} itemMeta={itemMeta} /><CountDistribution data={data} /></div>{heatmap}</> : <div className="csr-empty">No observations match the selected filters.</div>}
+            {data.samples ? <><div className="csr-dashboard"><ExpectedValueChart data={data} itemMeta={itemMeta} /><CountDistribution data={data} /></div>{heatmap}</> : <div className="csr-empty">No samples match the selected filters.</div>}
         </section>
     );
 }
@@ -252,8 +253,8 @@ export default function ShopRefreshPage() {
     return (
         <div className="csr-page">
             <div className="csr-graphs">
-                <ResearchGraph title="Scheduled Refreshes" subtitle={`${scheduledData.samples} samples for turn ${scheduled ? scheduledTurn(scheduled) : "-"}`} data={scheduledData} itemMeta={itemMeta} controls={<ToggleButtons values={scheduledOptions} selected={new Set(scheduled ? [scheduled] : [])} onToggle={setScheduled} exclusive />} heatmap={<ExpectedValueHeatmap groups={scheduledHeatmapGroups} labels={scheduledHeatmapGroups.map((group) => `T${scheduledTurn(String(group.groupId))}`)} title="Expected copies by scheduled turn" subtitle="Use this to spot changes in the shop pool over time" itemMeta={itemMeta} />} />
-                <ResearchGraph title="Race Refreshes" subtitle={`${raceData.samples} samples across the selected results and grades`} data={raceData} itemMeta={itemMeta} controls={<div className="csr-filter-groups"><div><span>Results</span><ToggleButtons values={RESULT_ORDER} selected={results} onToggle={toggle(setResults)} /></div><div><span>Race grades</span><ToggleButtons values={GRADE_ORDER} selected={grades} onToggle={toggle(setGrades)} /></div></div>} heatmap={<><ExpectedValueHeatmap groups={gradedRaceHeatmap.groups} labels={gradedRaceHeatmap.labels} title="Expected copies (graded)" subtitle="G1, G2, and G3 pools split by result event" itemMeta={itemMeta} /><ExpectedValueHeatmap groups={otherRaceHeatmap.groups} labels={otherRaceHeatmap.labels} title="Expected copies (other)" subtitle="OP, Pre-OP, and Maiden Race pools split by result event" itemMeta={itemMeta} /></>} />
+                <ResearchGraph title="Scheduled Refreshes" subtitle={`${scheduledData.samples.toLocaleString("en-US")} samples for turn ${scheduled ? scheduledTurn(scheduled) : "-"}`} data={scheduledData} itemMeta={itemMeta} controls={<ToggleButtons values={scheduledOptions} selected={new Set(scheduled ? [scheduled] : [])} onToggle={setScheduled} exclusive />} heatmap={<ExpectedValueHeatmap groups={scheduledHeatmapGroups} labels={scheduledHeatmapGroups.map((group) => `T${scheduledTurn(String(group.groupId))}`)} title="Expected copies by scheduled turn" subtitle="" itemMeta={itemMeta} />} />
+                <ResearchGraph title="Race Refreshes" subtitle={`${raceData.samples.toLocaleString("en-US")} samples across the selected results and grades`} data={raceData} itemMeta={itemMeta} controls={<div className="csr-filter-groups"><div><span>Results</span><ToggleButtons values={RESULT_ORDER} selected={results} onToggle={toggle(setResults)} /></div><div><span>Race grades</span><ToggleButtons values={GRADE_ORDER} selected={grades} onToggle={toggle(setGrades)} /></div></div>} heatmap={<><ExpectedValueHeatmap groups={gradedRaceHeatmap.groups} labels={gradedRaceHeatmap.labels} title="Expected copies (graded)" subtitle="G1, G2, and G3 pools split by result event" itemMeta={itemMeta} /><ExpectedValueHeatmap groups={otherRaceHeatmap.groups} labels={otherRaceHeatmap.labels} title="Expected copies (other)" subtitle="OP, Pre-OP, and Maiden Race pools split by result event" itemMeta={itemMeta} /></>} />
             </div>
         </div>
     );

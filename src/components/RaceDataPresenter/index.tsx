@@ -20,7 +20,6 @@ import RaceGraph from "./components/RaceGraph";
 import {
     calculateRaceDistance,
     parseGroundCondition,
-    otherRaceEventLabels,
     unknownCharaTag,
 } from "./utils/RacePresenterUtils";
 
@@ -196,17 +195,19 @@ class RaceDataPresenter extends React.PureComponent<RaceDataPresenterProps, Race
 
             <div className="chara-analysis-section">
                 <Form>
-                    <Form.Group>
-                        <Form.Control as="select"
+                    <div className="d-flex flex-wrap align-items-center gap-3 mb-3">
+                        <Form.Select
+                            size="sm"
+                            style={{ width: 'auto', minWidth: '240px', maxWidth: '340px' }}
                             value={this.state.selectedCharaFrameOrder ?? ''}
                             onChange={(e) => this.setState({ selectedCharaFrameOrder: e.target.value ? parseInt(e.target.value) : undefined })}>
-                            <option value="">Select Uma</option>
+                            <option value="">Select uma</option>
                             {Object.entries(this.displayNames(this.props.raceHorseInfo, this.props.raceData))
-                                .sort(([, a], [, b]) => a.localeCompare(b))
+                                .sort(([, a], [, b]) => a.localeCompare(b, undefined, { numeric: true }))
                                 .map(([frameOrder, displayName]) => {
                                     return <option key={frameOrder} value={frameOrder}>{displayName}</option>;
                                 })}
-                        </Form.Control>
+                        </Form.Select>
                         <Form.Switch
                             checked={this.state.showSkills}
                             onChange={(e) => this.setState({ showSkills: e.target.checked })}
@@ -226,13 +227,13 @@ class RaceDataPresenter extends React.PureComponent<RaceDataPresenterProps, Race
                             checked={this.state.showTemptationMode}
                             onChange={(e) => this.setState({ showTemptationMode: e.target.checked })}
                             id="show-temptation-mode"
-                            label="Show Temptation Mode" />
+                            label="Show Rushed" />
                         <Form.Switch
                             checked={this.state.showOtherRaceEvents}
                             onChange={(e) => this.setState({ showOtherRaceEvents: e.target.checked })}
                             id="show-competes"
-                            label={`Show Other Race Events (${Array.from(otherRaceEventLabels.values()).join(', ')})`} />
-                    </Form.Group>
+                            label="Show Other Race Events" />
+                    </div>
                 </Form>
                 {this.state.selectedCharaFrameOrder !== undefined &&
                     <RaceGraph
@@ -254,25 +255,30 @@ class RaceDataPresenter extends React.PureComponent<RaceDataPresenterProps, Race
                 <>
                     <div style={sectionDividerStyle} />
 
-                    <div className="haku-json-download">
-                        <button
-                            onClick={() => {
-                                const json = toJson(RaceSimulateDataSchema, this.props.raceData);
-                                const blob = new Blob([JSON.stringify(json, null, 2)], { type: 'application/json' });
-                                const url = URL.createObjectURL(blob);
-                                const a = document.createElement('a');
-                                a.href = url;
-                                a.download = 'race_data.json';
-                                a.click();
-                                URL.revokeObjectURL(url);
-                            }}
-                            className="btn btn-outline-secondary btn-sm"
-                        >
-                            Save JSON
-                        </button>
-                    </div>
+                    <details className="race-graph-debug">
+                        <summary>Inspect Raw JSON</summary>
+                        <div className="race-graph-debug-content">
+                            <div className="haku-json-download">
+                                <button
+                                    onClick={() => {
+                                        const json = toJson(RaceSimulateDataSchema, this.props.raceData);
+                                        const blob = new Blob([JSON.stringify(json, null, 2)], { type: 'application/json' });
+                                        const url = URL.createObjectURL(blob);
+                                        const a = document.createElement('a');
+                                        a.href = url;
+                                        a.download = 'race_data.json';
+                                        a.click();
+                                        URL.revokeObjectURL(url);
+                                    }}
+                                    className="btn btn-outline-secondary btn-sm"
+                                >
+                                    Save JSON
+                                </button>
+                            </div>
 
-                    <JsonView data={toJson(RaceSimulateDataSchema, this.props.raceData) as object} style={hakuJsonStyles} shouldExpandNode={collapseAllNested} />
+                            <JsonView data={toJson(RaceSimulateDataSchema, this.props.raceData) as object} style={hakuJsonStyles} shouldExpandNode={collapseAllNested} />
+                        </div>
+                    </details>
                 </>
             )}
         </div>;

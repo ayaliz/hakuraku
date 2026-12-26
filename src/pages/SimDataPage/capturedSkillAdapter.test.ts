@@ -3,6 +3,20 @@ import assert from 'node:assert/strict';
 import { adaptOverview, adaptDetail, type Overview, type Detail } from './capturedSkillAdapter';
 const overview: Overview = { snapshotId: 'test', races: 100, players: 4, courseDistance: 1200, allPlayerCounts: { 123: 4 }, rows: [[123, 'Nige', 3, 100, 40, 60, 20, 10, 5, 20, 10], [123, 'Oonige', 2, 50, 20, 20, 0, 5, 2, 8, 3]] };
 const detail: Detail = { snapshotId: 'test', skillId: 123, bucketCount: 100, courseDistance: 1200, styles: { Nige: [[-1, 10, 10, 2, 4], [20, 50, 30, 8, 16]], Oonige: [[30, 20, 20, 5, 8]] } };
+
+test('Uma counts use full-corpus builds for each running style, independently of players and race entries', () => {
+    const result = adaptOverview({ ...overview, buildCounts: { 123: { all: 7, byStyle: { Nige: 5, Oikomi: 2 } } } }, new Map(), String);
+    assert.deepEqual(result.builds.get(123), { all: 7, byStrategy: { 1: 5, 2: 0, 3: 0, 4: 2, 5: 0 } });
+    assert.equal(result.players.get(123)?.all, 4);
+    assert.equal(result.stats.get(123)?.activationOpportunities, 150);
+    assert.equal(adaptOverview(overview, new Map(), String).builds.size, 0); // Older data is unknown, not zero builds.
+});
+
+test('build-share denominators retain native style populations rather than race exposures', () => {
+    const result = adaptOverview({ ...overview, buildPopulationByStyle: { Nige: 2012, Oonige: 454 } }, new Map(), String);
+    assert.deepEqual(result.buildPopulation, { 1: 2012, 2: 0, 3: 0, 4: 0, 5: 454 });
+    assert.equal(adaptOverview(overview, new Map(), String).buildPopulation, undefined);
+});
 test('players are union counts, proc rate counts runners rather than repeated events', () => {
     const result = adaptOverview(overview, new Map(), () => 'Test');
     assert.equal(result.players.get(123)?.all, 4);

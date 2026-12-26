@@ -239,9 +239,9 @@ const OptimizerPanel: React.FC<OptimizerPanelProps> = ({ veterans }) => {
                                                 <img src={getCharaImageUrl(r.veteran.card_id)} alt="" className="opt-char-img" onError={(e) => { (e.target as HTMLImageElement).style.display = 'none'; }} />
                                                 {formatCardName(getCardName(r.veteran.card_id))}
                                             </td>
-                                            <td>{r.score.toLocaleString()}</td>
+                                            <td>{r.score.toLocaleString('en-US')}</td>
                                             <td className="opt-cell-nowrap">
-                                                {(() => { const ri = getRankIcon(r.veteran.rank_score); return <><img src={ri.icon} alt={ri.name} className="opt-rank-icon" />{r.veteran.rank_score.toLocaleString()}</>; })()}
+                                                {(() => { const ri = getRankIcon(r.veteran.rank_score); return <><img src={ri.icon} alt={ri.name} className="opt-rank-icon" />{r.veteran.rank_score.toLocaleString('en-US')}</>; })()}
                                             </td>
                                             <td>{factorCell(r.bluesFactors)}</td>
                                             <td>{factorCell(r.aptFactors)}</td>

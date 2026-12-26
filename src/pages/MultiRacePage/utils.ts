@@ -6,7 +6,9 @@ import UMDatabaseWrapper from "../../data/UMDatabaseWrapper";
 import { parseGroundCondition, calculateRaceDistance } from "../../components/RaceDataPresenter/utils/RacePresenterUtils";
 import { normalizeSeasonValue } from "../../utils/season";
 import { parseStandardRaceJson } from "../../data/RaceJsonParser";
-export { getGroundConditionLabel } from "../../data/RaceConditions";
+import { getCourseAptitudeFilters, getGroundConditionLabel } from "../../data/RaceConditions";
+export { getGroundConditionLabel, getCourseAptitudeFilters };
+import { computeSkillActivationChance, isGuaranteedSkillActivation } from "../../data/skillUtils";
 import {
     AggregatedStats,
     CharacterStats,
@@ -117,16 +119,7 @@ function getTrackDistance(courseId: number | undefined): number | null {
     return info ? info.length : null;
 }
 
-// Returns aptitude filter info for a given course: ground (1=Turf, 2=Dirt) and distance category (1=Sprint…4=Long)
-export function getCourseAptitudeFilters(courseId: number | undefined): { ground: number; distance: number } | null {
-    if (!courseId) return null;
-    const course = (GameDataLoader.courseData as Record<string, any>)[String(courseId)];
-    if (!course) return null;
-    const ground = course.surface as number;
-    const m = course.distance as number;
-    const distance = m <= 1400 ? 1 : m <= 1800 ? 2 : m <= 2400 ? 3 : 4;
-    return { ground, distance };
-}
+
 
 export function parseRaceJson(json: any, fileName: string): ParsedRace | { error: string } {
     const id = `race_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`;
@@ -200,12 +193,7 @@ export function extractHorseEntries(race: ParsedRace): HorseEntry[] {
         const motivation = data['motivation'] ?? 3; // Default to Normal (3)
         const styleField = RUNNING_STYLE_TO_APTITUDE[Number(strategy)] ?? "proper_running_style_nige";
 
-        // Calculate activation chance: max(100 - 9000/BaseWiz, 20)%
-        // Mood multipliers: 5=Great(1.04), 4=Good(1.02), 3=Normal(1.0), 2=Bad(0.98), 1=Awful(0.96)
-        const moodMultipliers: Record<number, number> = { 5: 1.04, 4: 1.02, 3: 1.0, 2: 0.98, 1: 0.96 };
-        const moodMult = moodMultipliers[motivation] ?? 1.0;
-        const baseWiz = wiz * moodMult;
-        const activationChance = Math.max(100 - 9000 / baseWiz, 20) / 100; // As decimal 0-1
+        const activationChance = computeSkillActivationChance(wiz, motivation);
 
         const viewerId = data['viewer_id'];
         const cardIdForDeck = data['card_id'];
@@ -346,10 +334,7 @@ function extractSkillActivationPoints(
         if (!data) return;
         const wiz = data['wiz'] ?? 300;
         const motivation = data['motivation'] ?? 3;
-        const moodMultipliers: Record<number, number> = { 5: 1.04, 4: 1.02, 3: 1.0, 2: 0.98, 1: 0.96 };
-        const moodMult = moodMultipliers[motivation] ?? 1.0;
-        const baseWiz = wiz * moodMult;
-        const activationChance = Math.max(100 - 9000 / baseWiz, 20) / 100;
+        const activationChance = computeSkillActivationChance(wiz, motivation);
         horseActivationChances.set(frameOrder, activationChance);
     });
 
@@ -999,13 +984,7 @@ export function aggregateStats(races: ParsedRace[], options?: { releaseProcessed
             ]),
         );
 
-        // Check metadata on representative ID
-        const isUnique = representativeId >= 100000 && representativeId < 200000;
-        const detailedSkillData = UMDatabaseWrapper.skills[representativeId];
-        const isPassive = detailedSkillData?.conditionGroups?.some(group =>
-            group.effects?.some(effect => [1, 2, 3, 4, 5].includes(effect.type))
-        );
-        const isGuaranteed = isUnique || isPassive;
+        const isGuaranteed = isGuaranteedSkillActivation(representativeId);
 
         // Normalized Activations Logic (with deduplication)
         const uniqueParticipations = new Map<string, SkillActivationPoint>();

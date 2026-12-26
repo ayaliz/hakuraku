@@ -15,9 +15,10 @@ export default function StyleTrioSynergy({ pairs, selected, rows, bestTeamPlayer
         { label: 'OVERPERFORMERS', positive: true, rows: supported.filter(row => row.team > 1 / 3).slice(0, 10) },
         { label: 'UNDERPERFORMERS', positive: false, rows: supported.filter(row => row.team < 1 / 3).slice(-10).reverse() },
     ];
+    const visibleGroups = groups.filter(group => group.rows.length > 0);
     return <div className="syn-section">
         <div className="syn-section-header">Style Trio Synergy
-            <InfoTooltip id="sim-style-trio-synergy-info" tip="Team compositions for a specific Uma, compared with the 33.3% team win-rate baseline. Counts are distinct players, not simulation appearances. Compositions require at least five players." />
+            <InfoTooltip id="sim-style-trio-synergy-info" tip="Compositions must have been used by at least 5 players to be featured." />
         </div>
         <div className="syn-entity-row"><span className="syn-entity-label">Uma:</span>
             <SynergyEntitySelect entities={[...pairs].sort((a, b) => b.owners - a.owners).map(pair => ({
@@ -25,9 +26,9 @@ export default function StyleTrioSynergy({ pairs, selected, rows, bestTeamPlayer
                 cardName: pair.outfit, charaName: pair.name, totalCoApps: pair.owners,
             }))} value={selected.key} onChange={key => { if (key) onPair(key); }} strategyColors={strategyColors} />
         </div>
-        {!rows ? <Loading error={error} retry={retry} /> : !groups.some(group => group.rows.length) ?
-            <div className="syn-no-data">No supported composition data for this entry.</div> :
-            <div className="syn-tables-row">{groups.filter(group => group.rows.length).map(group =>
+        {!rows ? <Loading error={error} retry={retry} /> : !visibleGroups.length ?
+            <div className="syn-no-data">No composition data for this uma.</div> :
+            <div className="syn-tables-row">{visibleGroups.map(group =>
                 <div className="syn-table-col" key={group.label}>
                     <div className={`syn-table-col-label syn-table-col-label--${group.positive ? 'best' : 'worst'}`}>
                         {group.label}<span className="syn-comp-meta"><span className="sa-meta-adj">Team win%</span><span className="sa-meta-raw">Players</span></span>

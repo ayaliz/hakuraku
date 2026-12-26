@@ -14,12 +14,13 @@ import PaginationControls from '../../components/PaginationControls';
 import RunnerCardContent from './RunnerCardContent';
 import { teamShareUrl } from './teamLinks';
 import { teamBenchMessage, teamEvaluationLabel } from './teamEvaluationLabel';
+import { resolveCardMetadata } from './cardMetadata';
 import type { Build, Card, LobbyEditorCatalog, OtherTeamsResponse, Performer, PerformerIndex, Requirement, Runner, Summary, TeamDetail, TeamDistributionResponse, TeamSearchResponse, TeamShard } from './types';
 
 type Props = {
     data: Summary; query: string; distinct: boolean; sort: 'rate' | 'lower'; teamId: string | null;
     lobbyTeamIds: Set<string>; lobbyFull: boolean; onToggleLobby: (team: Performer) => void; onOpenLobby: () => void;
-    lobbyRunnerIds: Set<string>; lobbyRunnerFull: boolean; onAddLobbyRunner: (runner: Runner) => void;
+    lobbyRunnerIds: Set<string>; lobbyRunnerFull: boolean; onAddLobbyRunner: (runner: Runner, sourceTeam?: Performer) => void;
     onChange: (values: Record<string, string | null>) => void;
 };
 
@@ -61,7 +62,7 @@ function BuildDetails({ data, teamId, archiveIndex, inLobby, lobbyFull, onToggle
     const aptitudeLabels = courseAptitudeLabels(data.meta);
     const copyLink = async () => {
         try {
-            await navigator.clipboard.writeText(teamShareUrl(teamId));
+            await navigator.clipboard.writeText(teamShareUrl(teamId, data.snapshotId));
             setCopyState('copied');
         } catch {
             setCopyState('failed');
@@ -72,7 +73,7 @@ function BuildDetails({ data, teamId, archiveIndex, inLobby, lobbyFull, onToggle
         <Modal.Body>{team && result.data ? <>
             <div className="sim-team-summary"><strong>{percent(team.wins / team.n)} team win rate</strong><span>{interval(team.ci)} - 95% interval</span><span>{number(team.n)} races</span></div>
             <div className="sim-build-grid">{team.members.map((runner, i) => {
-                const card = data.cards[runner.card];
+                const card = resolveCardMetadata(data.cards, runner.card);
                 const rank = getRankIcon(runner.score);
                 const aptitudeItems = [
                     { label: aptitudeLabels.surface, grade: runner.aptitudes[1] },
@@ -95,7 +96,8 @@ function BuildDetails({ data, teamId, archiveIndex, inLobby, lobbyFull, onToggle
                         <section className="sim-skills"><h4>Skills</h4><ul>{runner.skills.map(([id, level]) => {
                             const baseId = id >= 900000 && id < 1000000 ? id - 800000 : id;
                             const icon = result.data!.skillIcons?.[id] ?? UMDatabaseWrapper.skills[baseId]?.iconId;
-                            return <li key={id} title={`Skill ID: ${id}`}><span className="sim-skill-name">{icon ? <img src={AssetLoader.getSkillIcon(icon)} alt="" loading="lazy" /> : null}{result.data!.skills[id] ?? UMDatabaseWrapper.skillNameWithEnglishFallback(id)}</span>{level > 1 && <span className="sim-skill-level">Lv. {level}</span>}</li>;
+                            const skillLabel = (result.data!.skills[id] ?? UMDatabaseWrapper.skillNameWithEnglishFallback(id)).replace(/\s+([◎○×])$/u, '\u00A0$1');
+                            return <li key={id} title={`Skill ID: ${id}`}><span className="sim-skill-name">{icon ? <img src={AssetLoader.getSkillIcon(icon)} alt="" loading="lazy" /> : null}{skillLabel}</span>{level > 1 && <span className="sim-skill-level">Lv. {level}</span>}</li>;
                         })}</ul></section>
                         {runner.deck?.length ? <section className="sim-training-section"><h4>Support deck</h4><SupportDeck deck={runner.deck} compact /></section> : null}
                         {runner.parents?.length ? <section className="sim-training-section"><h4>Parents</h4><ParentGroups parents={runner.parents} compact /></section> : null}
@@ -118,17 +120,16 @@ function PerformerMember({ runner, card, memberWins, teamWins, inBuilder, builde
     return <div className="sim-performer-member">
         <button type="button" className="sim-performer-member-details" title={`View team details - ${card.name} - ${styleName(runner.style, true, runner.racingStyle)}`} aria-label={`View team details for ${card.name}'s team`} onClick={onOpen}>
         <RunnerCardContent runner={runner} card={card}>
-            <span className="sim-performer-win-share" title={`${number(memberWins)} of ${number(teamWins)} team wins`}><strong>{winShare}</strong><small>of team wins</small></span>
-            <span className="sim-performer-open-cue" aria-hidden="true">›</span>
+            <span className="sim-performer-win-share" title={`${number(memberWins)} of ${number(teamWins)} team wins`}><strong>{winShare}</strong><small>share</small></span>
         </RunnerCardContent>
         </button>
         <button type="button" className={`sim-performer-add-builder${inBuilder ? ' is-added' : ''}`} disabled={inBuilder || builderFull || !hasBuildData(runner)} onClick={onAddToBuilder}>{inBuilder ? 'Added to builder' : builderFull ? 'Builder full' : hasBuildData(runner) ? '+ Add to builder' : 'Loading build…'}</button>
     </div>;
 }
 
-function PerformerTeam({ team, data, lobbyRunnerIds, lobbyRunnerFull, onOpen, onAddLobbyRunner }: {
+export function PerformerTeam({ team, data, lobbyRunnerIds, lobbyRunnerFull, onOpen, onAddLobbyRunner }: {
     team: Performer; data: Summary; lobbyRunnerIds: Set<string>; lobbyRunnerFull: boolean;
-    onOpen: () => void; onAddLobbyRunner: (runner: Runner) => void;
+    onOpen: () => void; onAddLobbyRunner: (runner: Runner, sourceTeam?: Performer) => void;
 }) {
     const needsDetails = !team.members.every(hasBuildData);
     const staticUrl = needsDetails ? staticTeamUrl(data, team.id, team.archiveIndex) : undefined;
@@ -143,19 +144,19 @@ function PerformerTeam({ team, data, lobbyRunnerIds, lobbyRunnerFull, onOpen, on
     return <div className="sim-performer-team">{members.map((runner, index) => <PerformerMember
         key={`${runner.id}-${index}`}
         runner={runner}
-        card={data.cards[runner.card]}
+        card={resolveCardMetadata(data.cards, runner.card)}
         memberWins={team.memberWins[index] ?? 0}
         teamWins={team.wins}
         inBuilder={lobbyRunnerIds.has(runner.id)}
         builderFull={lobbyRunnerFull}
         onOpen={onOpen}
-        onAddToBuilder={() => onAddLobbyRunner(runner)}
+        onAddToBuilder={() => onAddLobbyRunner(runner, { ...team, members })}
     />)}</div>;
 }
 
 function OtherTeamsModal({ data, sourceTeam, close, onOpenTeam, lobbyRunnerIds, lobbyRunnerFull, onAddLobbyRunner }: {
     data: Summary; sourceTeam: Performer; close: () => void; onOpenTeam: (teamId: string) => void;
-    lobbyRunnerIds: Set<string>; lobbyRunnerFull: boolean; onAddLobbyRunner: (runner: Runner) => void;
+    lobbyRunnerIds: Set<string>; lobbyRunnerFull: boolean; onAddLobbyRunner: (runner: Runner, sourceTeam?: Performer) => void;
 }) {
     const result = useSimData<OtherTeamsResponse>(
         simDataApiUrl(`/api/simdata/snapshots/${encodeURIComponent(data.snapshotId)}/teams/${encodeURIComponent(sourceTeam.id)}/other-teams`),
@@ -164,15 +165,14 @@ function OtherTeamsModal({ data, sourceTeam, close, onOpenTeam, lobbyRunnerIds, 
     const otherTeams = result.data?.teams.filter(team => team.id !== sourceTeam.id) ?? [];
     const historicalMessage = (team: Performer) => {
         const date = team.evaluatedSnapshotId?.match(/\d{4}-\d{2}-\d{2}/)?.[0] ?? team.evaluatedSnapshotId;
-        return `Not selected for this snapshot's full simulation; showing the last evaluated result${date ? ` from ${date}` : ''}`;
+        return `Not in today's snapshot${date ? `, last simulated ${date}` : ''}`;
     };
     return <Modal show onHide={close} size="xl" centered className="sim-team-modal sim-other-teams-modal" aria-label="Other teams">
         <Modal.Header closeButton closeVariant="white" />
         <Modal.Body>
-            <p className="sim-other-teams-note">Active teams split this player's daily simulation budget. Cap-paused teams can return through prescreening review; performance-gap benches remain excluded. Historical teams keep their latest results.</p>
             {!result.data ? <Loading error={result.error} retry={result.retry} /> : otherTeams.length ? <div className="sim-other-teams-list">{otherTeams.map(team =>
                 <article className={`sim-other-team${team.benched ? ' is-benched' : team.historical ? ' is-historical' : ''}`} key={team.id}>
-                    {team.newToday && <div className="sim-new-team-message">Team newly added today</div>}
+                    {team.newToday && <div className="sim-new-team-message">Added today</div>}
                     {team.benched && <div className="sim-benched-team-message">{teamBenchMessage(team)}</div>}
                     {team.historical && !team.benched && <div className="sim-historical-team-message">{historicalMessage(team)}</div>}
                     <PerformerTeam team={team} data={data} lobbyRunnerIds={lobbyRunnerIds} lobbyRunnerFull={lobbyRunnerFull} onAddLobbyRunner={onAddLobbyRunner} onOpen={() => onOpenTeam(team.id)} />
@@ -187,6 +187,7 @@ export default function Performers({ data, query, distinct, sort, teamId, lobbyT
     const [page, setPage] = useState(1);
     const [selectedTeamId, setSelectedTeamId] = useState<string | null>(teamId);
     const [otherTeamsFor, setOtherTeamsFor] = useState<Performer | null>(null);
+    const [catalogNeeded, setCatalogNeeded] = useState(false);
     useEffect(() => { setPage(1); }, [query, distinct, sort]);
     useEffect(() => { if (teamId) setSelectedTeamId(teamId); }, [teamId]);
     const parsed = useMemo(() => {
@@ -202,7 +203,7 @@ export default function Performers({ data, query, distinct, sort, teamId, lobbyT
     ) : null;
     const distribution = useSimData<TeamDistributionResponse>(distributionUrl, data.snapshotId);
     const catalog = useSimData<LobbyEditorCatalog>(
-        simDataApiUrl(`/api/simdata/snapshots/${encodeURIComponent(data.snapshotId)}/editor-catalog`),
+        catalogNeeded ? simDataApiUrl(`/api/simdata/snapshots/${encodeURIComponent(data.snapshotId)}/editor-catalog?source=master-v1`) : null,
         data.snapshotId,
         `${DATA_ROOT}/${data.snapshotId}/editor-catalog.json`,
     );
@@ -228,7 +229,7 @@ export default function Performers({ data, query, distinct, sort, teamId, lobbyT
     const changeSlots = (slots: Requirement[]) => search(slots.every(slot => !hasRequirement(slot)) ? '' : queryText(slots, data.cards));
     return <div className="sim-sections">
         <Panel title="Team filters" controls={<button type="button" className="sim-filter-reset" disabled={!query} onClick={() => search('')}>Reset</button>}>
-            <PerformerFilters slots={parsed.slots ?? emptySlots} cards={data.cards} pairs={data.pairs} catalog={catalog.data} onSlotsChange={changeSlots} />
+            <PerformerFilters slots={parsed.slots ?? emptySlots} cards={data.cards} pairs={data.pairs} catalog={catalog.data} onNeedCatalog={() => setCatalogNeeded(true)} onSlotsChange={changeSlots} />
         </Panel>
         {!parsed.error && <PerformanceDistribution
             distribution={distribution.data}
@@ -238,15 +239,22 @@ export default function Performers({ data, query, distinct, sort, teamId, lobbyT
             error={distribution.error}
             retry={distribution.retry}
         />}
-        <Panel title="Archetype Analysis" controls={<div className="sim-performer-controls">{lobbyTeamIds.size > 0 && <button type="button" className="sim-lobby-shortcut" onClick={onOpenLobby}>Lobby <strong>{lobbyTeamIds.size}/3</strong></button>}<div className="sim-performer-mode-control"><span>Show</span><div className="sim-segmented" role="group" aria-label="How matching teams are represented"><button type="button" title="Show every previously evaluated matching team, including benched teams and historical results" className={!distinct ? 'is-active' : ''} aria-pressed={!distinct} onClick={() => onChange({ players: 'all' })}>All teams</button><button type="button" title={data.playerUsage ? "Select each player’s best active team by win rate, then apply the filters" : "Keep each player’s highest-ranked matching team"} className={distinct ? 'is-active' : ''} aria-pressed={distinct} onClick={() => onChange({ players: 'unique' })}>Best per player</button></div></div></div>}>
+        <Panel title="Archetype Analysis" controls={<div className="sim-performer-controls">{lobbyTeamIds.size > 0 && <button type="button" className="sim-lobby-shortcut" onClick={onOpenLobby}>Lobby <strong>{lobbyTeamIds.size}/3</strong></button>}<div className="sim-performer-mode-control"><span>Show</span><div className="sim-segmented" role="group" aria-label="How matching teams are represented"><button type="button" title="Show all teams for all players" className={!distinct ? 'is-active' : ''} aria-pressed={!distinct} onClick={() => onChange({ players: 'all' })}>All teams</button><button type="button" title={data.playerUsage ? "Select each player’s best active team by win rate, then apply the filters" : "Keep each player’s highest-ranked matching team"} className={distinct ? 'is-active' : ''} aria-pressed={distinct} onClick={() => onChange({ players: 'unique' })}>Best per player</button></div></div></div>}>
             {loading ? <Loading error={loadError} retry={() => { server.retry(); index.retry(); }} /> : parsed.error ? <p className="sim-empty">The selected team filters could not be read.</p> : visibleRows.length ? <>
-                <div className="sim-table-scroll"><table className="sim-table sim-performer-table"><thead><tr><th>#</th><th>Team - select an Uma for details</th><th>Team win%</th><th className={sort === 'lower' ? 'sim-sorted-column' : undefined} title={sort === 'lower' ? 'Sorted by the lower bound of the 95% interval, descending' : undefined}>95% interval{sort === 'lower' && <span className="sim-sort-arrow" aria-label="sorted descending">↓</span>}</th><th>Races</th><th>Player</th><th>Lobby</th></tr></thead><tbody>{visibleRows.map((team, i) => {
+                <div className="sim-table-scroll sim-performer-scroll"><table className="sim-table sim-performer-table" aria-label="Matching teams"><thead><tr><th>#</th><th>Team - select an uma for details</th><th className={sort === 'rate' ? 'sim-sorted-column' : undefined} style={{ cursor: 'pointer' }} title="Sort by observed team win rate" onClick={() => onChange({ rank: 'rate' })}>Team win%{sort === 'rate' && <span className="sim-sort-arrow" aria-label="sorted descending">↓</span>}</th><th className={sort === 'lower' ? 'sim-sorted-column' : undefined} style={{ cursor: 'pointer' }} title="Sort by the lower bound of the 95% interval, descending" onClick={() => onChange({ rank: 'lower' })}>95% interval{sort === 'lower' && <span className="sim-sort-arrow" aria-label="sorted descending">↓</span>}</th><th>Races</th><th>Player</th><th>Lobby</th></tr></thead><tbody>{visibleRows.map((team, i) => {
                     const inLobby = lobbyTeamIds.has(team.id);
+                    const showEvalLabel = Boolean(team.benched || team.historical || team.n <= 0 || (team.evaluatedSnapshotId && team.evaluatedSnapshotId !== data.snapshotId));
                     return <tr key={team.id} className={[team.id === selectedTeamId ? 'sim-selected-row' : '', team.benched ? 'sim-benched-search-row' : ''].filter(Boolean).join(' ') || undefined}>
-                    <td>{(page - 1) * teamsPerPage + i + 1}</td><td><div className={`sim-team-evaluation-label${team.benched ? ' is-benched' : ''}`}>{teamEvaluationLabel(team, data.snapshotId)}</div><PerformerTeam team={team} data={data} lobbyRunnerIds={lobbyRunnerIds} lobbyRunnerFull={lobbyRunnerFull} onAddLobbyRunner={onAddLobbyRunner} onOpen={() => setSelectedTeamId(team.id)} /></td><td><RateValue value={team.wins / team.n} ci={team.ci} wins={team.wins} n={team.n} /></td><td>{interval(team.ci)}</td><td>{number(team.n)}</td><td><button type="button" className="sim-other-teams-button" aria-label={`Show other teams by ${team.owner.names[0] ?? 'this player'}`} onClick={() => setOtherTeamsFor(team)}>Other teams</button></td><td><button type="button" className={`sim-lobby-add${inLobby ? ' is-added' : ''}`} disabled={!inLobby && lobbyFull} onClick={() => onToggleLobby(team)}>{inLobby ? 'Added' : lobbyFull ? 'Full' : '+ Add'}</button></td>
+                    <td className="sim-performer-place">{(page - 1) * teamsPerPage + i + 1}</td>
+                    <td className="sim-performer-lineup">{showEvalLabel && <div className={`sim-team-evaluation-label${team.benched ? ' is-benched' : ''}`}>{teamEvaluationLabel(team, data.snapshotId)}</div>}<PerformerTeam team={team} data={data} lobbyRunnerIds={lobbyRunnerIds} lobbyRunnerFull={lobbyRunnerFull} onAddLobbyRunner={onAddLobbyRunner} onOpen={() => setSelectedTeamId(team.id)} /></td>
+                    <td className="sim-performer-rate" data-label="Team win"><RateValue value={team.wins / team.n} ci={team.ci} wins={team.wins} n={team.n} /></td>
+                    <td className="sim-performer-interval" data-label="95% interval">{interval(team.ci)}</td>
+                    <td className="sim-performer-races" data-label="Races">{number(team.n)}</td>
+                    <td className="sim-performer-player"><button type="button" className="sim-other-teams-button" aria-label={`Show other teams by ${team.owner.names[0] ?? 'this player'}`} onClick={() => setOtherTeamsFor(team)}>Other teams</button></td>
+                    <td className="sim-performer-lobby"><button type="button" className={`sim-lobby-add${inLobby ? ' is-added' : ''}`} disabled={!inLobby && lobbyFull} onClick={() => onToggleLobby(team)}>{inLobby ? 'Added' : lobbyFull ? 'Full' : '+ Add'}</button></td>
                 </tr>;
                 })}</tbody></table></div><PaginationControls currentPage={page} totalItems={totalRows} pageSize={teamsPerPage} allowPageJump className="pagination-controls--compact sim-performer-pagination" onPageChange={setPage} />
-            </> : <p className="sim-empty">No captured teams match these requirements.</p>}
+            </> : <p className="sim-empty">No teams match these filters.</p>}
         </Panel>
         {selectedTeamId && !loading && !selected && <p className="sim-query-error" role="alert">This team is not part of the selected snapshot. <button className="sim-link" type="button" onClick={() => { setSelectedTeamId(null); if (teamId) onChange({ team: null, member: null }); }}>Dismiss</button></p>}
         {otherTeamsFor && <OtherTeamsModal data={data} sourceTeam={otherTeamsFor} lobbyRunnerIds={lobbyRunnerIds} lobbyRunnerFull={lobbyRunnerFull} onAddLobbyRunner={onAddLobbyRunner} close={() => setOtherTeamsFor(null)} onOpenTeam={id => { setOtherTeamsFor(null); setSelectedTeamId(id); }} />}

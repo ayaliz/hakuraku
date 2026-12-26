@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
+import SimulationErrorMessage from '../components/SimulationErrorMessage';
 import "./RaceDataPage.css";
 import { Alert, Button, ButtonGroup, Dropdown, Form, OverlayTrigger, ProgressBar, Tooltip } from "react-bootstrap";
 import { horseInfoWithSimulationGates, randomSimulationGates, readRandomGatesPreference, saveRandomGatesPreference, withSimulationGates } from "../data/SimulationGates";
@@ -17,11 +18,12 @@ import { normalizeSeasonValue } from "../utils/season";
 import { EMPTY_TRAINED_CHARA_DATA_WARNING, hasEmptyTrainedCharaData } from "../data/RaceUploadWarnings";
 import { buildReplayPresenterInput, type ReplayPayloadResponse } from "../features/umalogs/model/replaysShared";
 import UMDatabaseWrapper from "../data/UMDatabaseWrapper";
-import GameDataLoader from "../data/GameDataLoader";
+import { getCourseAptitudeFilters } from "../data/RaceConditions";
 import {
     hasHorseActVersionKey,
     isTeamTrialRaceJson,
     normalizeRaceJsonInput,
+    parseRaceFileText,
     parseRaceInstanceIdFromFilename,
     parseStandardRaceJson,
     type TrackDetails,
@@ -133,15 +135,7 @@ class PresenterErrorBoundary extends React.Component<PresenterErrorBoundaryProps
     }
 }
 
-function getCourseAptitudeFilters(courseId: number | undefined): { ground: number; distance: number } | null {
-    if (!courseId) return null;
-    const course = (GameDataLoader.courseData as Record<string, any>)[String(courseId)];
-    if (!course) return null;
-    const ground = course.surface as number;
-    const m = course.distance as number;
-    const distance = m <= 1400 ? 1 : m <= 1800 ? 2 : m <= 2400 ? 3 : 4;
-    return { ground, distance };
-}
+
 
 function normalizeTrainerNameForDisplay(horse: any): any {
     if (!horse || typeof horse !== "object") return horse;
@@ -298,7 +292,7 @@ export default function RaceDataPage() {
             }, { replace: true, state: null });
             const staged = consumeStagedRaceData(stagedToken) as SharedRaceData | null;
             if (!staged) {
-                setError('This one-time simulated race is no longer available. Choose it again from the race history.');
+                setError('This race is no longer available. Choose it again from the race history.');
                 return;
             }
             loadSharedData(staged);
@@ -318,7 +312,7 @@ export default function RaceDataPage() {
             }, { replace: true, state: null });
             const payload = consumeLobbyRace(lobbyToken);
             if (!payload) {
-                setError('This one-time SimData lobby race is no longer available. Build a new lobby from SimData.');
+                setError('This race is no longer available. Build a new lobby from the lobby builder.');
                 return;
             }
             try {
@@ -338,7 +332,7 @@ export default function RaceDataPage() {
                     false,
                 );
                 const modeEvents = buildAuthoritativeModeEvents(race.detailed);
-                setRawRaceCapture({ ...payload.raceInput, race_scenario: payload.replay.data });
+                setRawRaceCapture(race.capture);
                 setDetailedRaceData(replay);
                 setDetailedModeEvents(modeEvents);
                 setDetailedResponse(race.detailed);
@@ -347,12 +341,13 @@ export default function RaceDataPage() {
                 setDetailedStatus('ready');
                 setUseDetailedMode(true);
             } catch (reason) {
-                setError(reason instanceof Error ? reason.message : 'The SimData lobby race could not be opened.');
+                setError(reason instanceof Error ? reason.message : 'Could not open the lobby race.');
             }
             return;
         }
         const kvKey = params.get('kv');
         if (kvKey) {
+            setRouteReplayLoading(true);
             fetch(`/api/share/${encodeURIComponent(kvKey)}`)
                 .then(res => {
                     if (!res.ok) throw new Error(`HTTP ${res.status}`);
@@ -362,7 +357,8 @@ export default function RaceDataPage() {
                 .catch(err => {
                     console.error(err);
                     setError(`Failed to load shared data: ${err.message}`);
-                });
+                })
+                .finally(() => setRouteReplayLoading(false));
         }
     }, [location.hash, location.pathname, location.search, location.state, navigate, raceUid]);
 
@@ -536,8 +532,8 @@ export default function RaceDataPage() {
         const start = json.race_start_params_array?.[index];
         const result = json.race_result_array?.[index];
         if (!start || !result) return { error: `Team Trial race ${index + 1} is missing start or result data` };
-        if (!Array.isArray(start.race_horse_data_array)) return { error: `Team Trial race ${index + 1} has no race_horse_data_array` };
-        if (typeof result.race_scenario !== 'string' || !result.race_scenario) return { error: `Team Trial race ${index + 1} has no race_scenario` };
+        if (!Array.isArray(start.race_horse_data_array)) return { error: `Team Trial race ${index + 1} is missing uma data.` };
+        if (typeof result.race_scenario !== 'string' || !result.race_scenario) return { error: `Team Trial race ${index + 1} is missing replay data.` };
 
         const raceData = deserializeFromBase64(result.race_scenario);
         if (!raceData) return { error: `Failed to parse Team Trial race ${index + 1} scenario data` };
@@ -584,12 +580,12 @@ export default function RaceDataPage() {
             .sort((a: any, b: any) => Number(a.frame_order) - Number(b.frame_order));
 
         if (raceHorseInfo.length === 0) {
-            return { error: `Team Trial race ${index + 1} did not include any runners matching the replay data` };
+            return { error: `Team Trial race ${index + 1} did not include any umas matching the replay data` };
         }
 
         const round = Number(result.round ?? start.round ?? index + 1);
         const teamTotalScore = Number(result.team_total_score);
-        const scoreLabel = Number.isFinite(teamTotalScore) ? ` - ${teamTotalScore.toLocaleString()} pts` : '';
+        const scoreLabel = Number.isFinite(teamTotalScore) ? ` - ${teamTotalScore.toLocaleString('en-US')} pts` : '';
         const label = `Race ${Number.isFinite(round) ? round : index + 1}${scoreLabel}`;
         const parsedRandomSeed = Number(start.random_seed ?? start.randomSeed ?? result.random_seed ?? result.randomSeed);
 
@@ -618,7 +614,7 @@ export default function RaceDataPage() {
         const starts = json.race_start_params_array;
         const results = json.race_result_array;
         if (!Array.isArray(starts) || !Array.isArray(results)) {
-            setError('Could not find Team Trial race_start_params_array or race_result_array in JSON');
+            setError('This Team Trial file is missing race start or result data.');
             return;
         }
 
@@ -685,16 +681,16 @@ export default function RaceDataPage() {
     const handleFileChange: React.ChangeEventHandler<HTMLInputElement> = (e) => {
         const file = e.target.files?.[0];
         if (!file) return;
-        if (!/\.json$/i.test(file.name)) { alert('Please choose a .json file.'); e.target.value = ''; return; }
+        if (!/\.(json|txt)$/i.test(file.name)) { alert('Please choose a .json or .txt file.'); e.target.value = ''; return; }
 
         const reader = new FileReader();
         reader.onerror = () => { alert('Failed to read the file.'); e.target.value = ''; };
         reader.onload = () => {
             try {
                 const text = String(reader.result ?? '');
-                parseRaceJson(JSON.parse(text), file.name);
+                parseRaceJson(parseRaceFileText(text), file.name);
             } catch (err: any) {
-                setError(`Failed to parse JSON: ${err.message}`);
+                setError(`Failed to parse race file: ${err.message}`);
             }
             e.target.value = '';
         };
@@ -706,15 +702,15 @@ export default function RaceDataPage() {
         setDragOver(false);
         const file = e.dataTransfer.files?.[0];
         if (!file) return;
-        if (!/\.json$/i.test(file.name)) { alert('Please drop a .json file.'); return; }
+        if (!/\.(json|txt)$/i.test(file.name)) { alert('Please drop a .json or .txt file.'); return; }
 
         const reader = new FileReader();
         reader.onerror = () => alert('Failed to read the file.');
         reader.onload = () => {
             try {
-                parseRaceJson(JSON.parse(String(reader.result ?? '')), file.name);
+                parseRaceJson(parseRaceFileText(String(reader.result ?? '')), file.name);
             } catch (err: any) {
-                setError(`Failed to parse JSON: ${err.message}`);
+                setError(`Failed to parse race file: ${err.message}`);
             }
         };
         reader.readAsText(file);
@@ -800,7 +796,7 @@ export default function RaceDataPage() {
 
         let content: string;
         if (anonymous) {
-            if (!rawHorseInfo) { alert('Failed to anonymize Uma data.'); return; }
+            if (!rawHorseInfo) { alert('Failed to anonymize uma data.'); return; }
             try {
                 const nameMap = new Map<string, string>();
                 let anonCounter = 1;
@@ -821,7 +817,7 @@ export default function RaceDataPage() {
                     salt: Date.now()
                 });
             } catch {
-                alert('Failed to anonymize Uma data.');
+                alert('Failed to anonymize uma data.');
                 return;
             }
         } else {
@@ -895,7 +891,7 @@ export default function RaceDataPage() {
         setDetailedProgress({
             stage: "submitting",
             message: isAlternate
-                ? "Sending the what-if race to the simulator"
+                ? "Sending the rerun to the simulator"
                 : "Sending race to the detailed simulator",
             percent: 10,
         });
@@ -1107,7 +1103,7 @@ export default function RaceDataPage() {
                 courseId: detectedCourseId,
                 ...getDetailedRaceCaptureMetadata(rawRaceCapture),
                 isCareer: false,
-                raceCount: 100,
+                raceCount: 200,
                 randomizedGates,
                 seed: seedStart,
                 ...(raceInstanceId === null ? {} : { raceInstanceId }),
@@ -1218,7 +1214,7 @@ export default function RaceDataPage() {
         <input
             ref={fileInputRef}
             type="file"
-            accept=".json,application/json"
+            accept=".json,.txt,application/json,text/plain"
             className="rdp-file-input"
             onChange={handleFileChange}
         />
@@ -1237,8 +1233,14 @@ export default function RaceDataPage() {
                 onDragLeave={() => setDragOver(false)}
                 onDrop={handleDrop}
             >
-                <div className="upload-icon">📂</div>
-                <div className="upload-label">Drop a .json race file here, or click to browse</div>
+                <div className="upload-icon" aria-hidden="true">
+                    <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
+                        <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+                        <polyline points="17 8 12 3 7 8" />
+                        <line x1="12" y1="3" x2="12" y2="15" />
+                    </svg>
+                </div>
+                <div className="upload-label">Drop a race JSON file here, or click to browse</div>
             </div>
         ) : (
             <div className="action-bar">
@@ -1266,11 +1268,10 @@ export default function RaceDataPage() {
                         rootClose
                         overlay={(
                             <Tooltip id="rdp-analysis-source-tooltip" className="rdp-analysis-tooltip">
-                                <strong>Detailed</strong> reruns the uploaded race with its recorded seed on our
-                                server-accurate simulator to provide more exact values for metrics like downhill mode
-                                duration, pace up duration and more. <strong>Legacy</strong> estimates those values
-                                using heuristics. Detailed mode is only made available after our simulator recreates
-                                the exact race; otherwise Legacy remains in use.
+                                <strong>Detailed</strong> reruns the race with its recorded seed on a game-accurate
+                                simulator for exact downhill, pace up, and other metrics.<br />
+                                <strong>Legacy</strong> estimates them with heuristics, which is less accurate but
+                                stays available if the simulation server has issues.
                             </Tooltip>
                         )}
                     >
@@ -1282,7 +1283,7 @@ export default function RaceDataPage() {
                                     className="rdp-analysis-info"
                                     aria-label="About detailed simulation and legacy heuristics"
                                 >
-                                    ⓘ
+                                    i
                                 </button>
                             </span>
                             <ButtonGroup
@@ -1308,7 +1309,7 @@ export default function RaceDataPage() {
                                     aria-pressed={!useDetailedMode && !whatIfActive}
                                 >
                                     {detailedRequestKind === "alternate"
-                                        ? "Cancel what-if"
+                                        ? "Cancel rerun"
                                         : whatIfActive ? "Original race" : "Legacy"}
                                 </Button>
                             </ButtonGroup>
@@ -1341,8 +1342,8 @@ export default function RaceDataPage() {
                             >
                                 <span>Estimate win rate</span>
                                 <small>{parsedHorseInfo?.length === 9
-                                    ? "Run 100 fresh seeds and get win rates."
-                                    : "Win-rate batches currently require nine runners."}</small>
+                                    ? "Run 200 fresh seeds and get win rates."
+                                    : "Batch simulations currently require 9 umas."}</small>
                             </Dropdown.Item>
                             <Dropdown.Item
                                 onClick={runAlternateSeedSimulation}
@@ -1379,16 +1380,13 @@ export default function RaceDataPage() {
         )}
 
         {error && <div className="text-danger rdp-error">{error}</div>}
-        {detailedError && recordedDetailedView && (
+        {detailedError && (
             <Alert variant="warning" className="rdp-detailed-status">
-                {detailedErrorContext === "alternate" ? "What-if rerun" : "Detailed simulation"} failed: {detailedError}{" "}
-                {detailedRaceData
-                    ? "The previously validated race remains available."
-                    : "The recorded race and its normal analysis remain available."}
+                <SimulationErrorMessage message={detailedError} prefix={`${detailedErrorContext === "alternate" ? "Rerun" : "Detailed simulation"} failed: `} />
             </Alert>
         )}
         {alternateSeed !== undefined && useDetailedMode && (
-            <section className="rdp-what-if-status" aria-label="What-if replay active">
+            <section className="rdp-what-if-status" aria-label="Rerun active">
                 <div>
                     <strong>Race result on seed {alternateSeed}</strong>
                 </div>
@@ -1398,9 +1396,9 @@ export default function RaceDataPage() {
             </section>
         )}
         {detailedStatus === "loading" && detailedProgress && recordedDetailedView && (
-            <section className="rdp-detailed-progress" aria-live="polite" aria-label={`${detailedRequestKind === "alternate" ? "What-if" : "Detailed"} simulation progress`}>
+            <section className="rdp-detailed-progress" aria-live="polite" aria-label={detailedRequestKind === "alternate" ? "Rerun progress" : "Detailed simulation progress"}>
                 <div className="rdp-detailed-progress-header">
-                    <strong>{detailedRequestKind === "alternate" ? "What-if simulation" : "Detailed simulation"}</strong>
+                    <strong>{detailedRequestKind === "alternate" ? "Rerunning race" : "Detailed simulation"}</strong>
                     <span>{detailedProgress.message}</span>
                 </div>
                 <ProgressBar
@@ -1411,16 +1409,15 @@ export default function RaceDataPage() {
                     striped
                     className="rdp-detailed-progress-bar"
                 />
-                <small>{detailedRequestKind === "alternate"
-                    ? "The current race remains visible and will switch to the what-if replay when it is ready."
-                    : "The legacy heuristics remain visible and will switch to detailed data automatically."}</small>
+                <small>Loading race data...</small>
             </section>
         )}
         {winRateError && (
             <Alert variant="warning" className="rdp-win-rate-alert">
-                Win-rate estimate failed: {winRateError}
+                <SimulationErrorMessage message={winRateError} prefix="Win-rate estimate failed: " />
             </Alert>
         )}
+        {winRateBatchActive && winRateBatch?.warning && <Alert variant="warning" role="alert"><SimulationErrorMessage message={winRateBatch.warning} /></Alert>}
         {winRateBatch && winRateBatch.status !== "failed" && <RaceWinRateResults
             batch={winRateBatch}
             active={winRateBatchActive}
@@ -1454,7 +1451,7 @@ export default function RaceDataPage() {
                 <div className="rdp-team-trial-summary">
                     <span>Team Trial</span>
                     {selectedTeamTrialRace?.teamTotalScore !== undefined && (
-                        <span>{selectedTeamTrialRace.teamTotalScore.toLocaleString()} pts</span>
+                        <span>{selectedTeamTrialRace.teamTotalScore.toLocaleString('en-US')} pts</span>
                     )}
                 </div>
                 <div className="rdp-team-trial-buttons">
@@ -1480,9 +1477,9 @@ export default function RaceDataPage() {
                 {(!isArchiveReplayRoute && !isShared && hasEmptyTrainingData) && <Alert variant="warning">
                     {EMPTY_TRAINED_CHARA_DATA_WARNING}
                 </Alert>}
-                <PresenterErrorBoundary key={`${useDetailedMode ? `detailed-${alternateSeed ?? detailedResponse?.seed ?? randomSeed}` : "recorded"}-${teamTrialRaces.length > 0 ? `team-trial-boundary-${selectedTeamTrialIndex}` : `race-boundary-${rawScenario.slice(0, 24)}`}`}>
+                <PresenterErrorBoundary key={`${alternateSeed ?? randomSeed ?? "base"}-${teamTrialRaces.length > 0 ? `team-trial-boundary-${selectedTeamTrialIndex}` : `race-boundary-${rawScenario.slice(0, 24)}`}`}>
                     <RaceDataPresenterAny
-                        key={`${useDetailedMode ? `detailed-${alternateSeed ?? detailedResponse?.seed ?? randomSeed}` : "recorded"}-${teamTrialRaces.length > 0 ? `team-trial-${selectedTeamTrialIndex}` : rawScenario.slice(0, 24)}`}
+                        key={`${alternateSeed ?? randomSeed ?? "base"}-${teamTrialRaces.length > 0 ? `team-trial-${selectedTeamTrialIndex}` : rawScenario.slice(0, 24)}`}
                         raceHorseInfo={displayedHorseInfo}
                         raceData={finishLockedView.raceData}
                         authoritativeModeEvents={useDetailedMode ? detailedModeEvents : undefined}

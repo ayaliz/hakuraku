@@ -6,6 +6,7 @@
 }
 
 .chara-table-wrapper {
+    container-type: inline-size;
     overflow-x: auto;
     padding: 4px;
 }
@@ -72,6 +73,12 @@
     vertical-align: middle;
     white-space: nowrap;
     text-align: center;
+}
+
+@media (max-width: 1400px) {
+    .chara-table { font-size: 0.84rem; }
+    .chara-table thead th { padding: 8px 6px; font-size: 0.7rem; }
+    .chara-table tbody td { padding: 7px 6px; }
 }
 
 /* Rank column special styling */
@@ -263,6 +270,10 @@
 }
 
 .dashboard-grid {
+    position: sticky;
+    left: 0;
+    max-width: 100cqi;
+    box-sizing: border-box;
     display: flex;
     flex-wrap: wrap;
     align-items: flex-start;
@@ -291,6 +302,7 @@
 }
 
 .panel-inheritance {
+    min-width: 0;
     flex: 1 1 350px;
 }
 
@@ -505,10 +517,12 @@
 }
 
 .skills-breakdown-hint {
-    font-size: 0.75em;
-    color: var(--text-muted, #9ca3af);
+    font-size: 0.9em;
+    color: #93a8c7;
     margin-left: auto;
-    font-weight: normal;
+    font-weight: 500;
+    text-transform: none;
+    letter-spacing: 0;
 }
 
 /* ── columns.tsx static styles ───────────────────────────── */

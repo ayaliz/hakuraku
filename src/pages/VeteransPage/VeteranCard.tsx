@@ -15,6 +15,7 @@ import { getCardName, formatCardName, getCharaImageUrl, getFactorColor } from ".
 import { getRankIcon } from "../../components/RaceDataPresenter/components/CharaList/rankUtils";
 import AssetLoader from "../../data/AssetLoader";
 import UMDatabaseWrapper from "../../data/UMDatabaseWrapper";
+import { computeSkillPoints } from "../../data/skillPoints";
 import { getSkillIconUrl } from "../../data/skillIcons";
 import { STRATEGY_COLORS, STRATEGY_NAMES } from "../MultiRacePage/components/WinDistributionCharts/constants";
 
@@ -64,25 +65,7 @@ const VeteranCard: React.FC<VeteranCardProps> = ({
         [veteran.skill_array],
     );
 
-    const totalSkillPoints = useMemo(() => {
-        let total = 0;
-        for (const skillId of skillIds) {
-            const base = UMDatabaseWrapper.skillNeedPoints[skillId] ?? 0;
-            let upgrade = 0;
-            if (UMDatabaseWrapper.skills[skillId]?.rarity === 2) {
-                const lastDigit = skillId % 10;
-                const flippedId = lastDigit === 1 ? skillId + 1 : skillId - 1;
-                upgrade = UMDatabaseWrapper.skillNeedPoints[flippedId] ?? 0;
-            } else if (UMDatabaseWrapper.skills[skillId]?.rarity === 1 && skillId % 10 === 1) {
-                const pairedId = skillId + 1;
-                if (UMDatabaseWrapper.skills[pairedId]?.rarity === 1) {
-                    upgrade = UMDatabaseWrapper.skillNeedPoints[pairedId] ?? 0;
-                }
-            }
-            total += base + upgrade;
-        }
-        return total;
-    }, [skillIds]);
+    const totalSkillPoints = useMemo(() => computeSkillPoints(new Set(skillIds)), [skillIds]);
 
     const aptitudeItems = useMemo(() => {
         return [
@@ -147,7 +130,7 @@ const VeteranCard: React.FC<VeteranCardProps> = ({
                 <div className="vet-portrait-col">
                     <div className="vet-portrait-rank">
                         <img src={rankInfo.icon} alt={rankInfo.name} className="vet-rank-icon" />
-                        {veteran.rank_score.toLocaleString()}
+                        {veteran.rank_score.toLocaleString('en-US')}
                     </div>
                     {treeAffinities && (
                         <div className="vet-portrait-self-aff">
@@ -304,9 +287,9 @@ const VeteranCard: React.FC<VeteranCardProps> = ({
                         <div className="fup-identity-info">
                             <div className="fup-rank-row">
                                 <img src={rankInfo.icon} alt={rankInfo.name} className="fup-rank-icon--md" />
-                                <span className="fup-rank-score">{veteran.rank_score.toLocaleString()}</span>
+                                <span className="fup-rank-score">{veteran.rank_score.toLocaleString('en-US')}</span>
                             </div>
-                            <div className="fup-training-wins">Career mode wins: {veteran.wins.toLocaleString()}</div>
+                            <div className="fup-training-wins">Career mode wins: {veteran.wins.toLocaleString('en-US')}</div>
                             <div className="vet-fup-meta">
                                 Scenario {veteran.scenario_id} - Created {createdAtLabel}
                             </div>

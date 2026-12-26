@@ -2,37 +2,23 @@ import React from "react";
 import type { SkillActivationBuckets, SkillActivationBucketSeries } from "../../types";
 import type { SerializedSkillWinBreakdownCell, SerializedSkillWinBreakdownRow } from "../../../../features/umalogs/model/skillCache";
 import { STRATS, STRAT_LABELS } from "./skillUtils";
+import { filterSkillWinStyles } from './skillBuildShare';
 
 function formatSerializedWinBreakdownCell(cell: SerializedSkillWinBreakdownCell | undefined | null) {
     if (!cell || cell.apps === 0) return { el: <span className="swb-empty">-</span>, title: undefined };
     return {
         el: <span className="swb-pct">{(cell.wins / cell.apps * 100).toFixed(1)}%</span>,
-        title: `${cell.wins}W / ${cell.apps}`,
+        title: `${cell.wins.toLocaleString('en-US')}W / ${cell.apps.toLocaleString('en-US')}`,
     };
 }
 
 export function filterWinBreakdownRows(
     rows: SerializedSkillWinBreakdownRow[] | null | undefined,
     selectedStrategy: string,
+    allowedStyles?: readonly string[],
+    preserveRows = false,
 ): SerializedSkillWinBreakdownRow[] | null {
-    if (!rows || rows.length === 0 || selectedStrategy === "all") return rows ?? null;
-
-    return rows
-        .map((row) => {
-            const selectedCell = row.cellsByStrategy[selectedStrategy] ?? null;
-            return {
-                ...row,
-                apps: selectedCell?.apps ?? 0,
-                cellsByStrategy: Object.fromEntries(
-                    STRATS.map((strategy) => [
-                        String(strategy),
-                        String(strategy) === selectedStrategy ? selectedCell : null,
-                    ]),
-                ),
-                total: selectedCell,
-            };
-        })
-        .filter((row) => row.total?.apps);
+    return filterSkillWinStyles(rows, selectedStrategy, allowedStyles, preserveRows);
 }
 
 function sumBucketRange(buckets: number[] | undefined, start: number, end: number): number {
@@ -49,15 +35,20 @@ export function buildBucketRangeWinBreakdownRows(
     end: number,
 ): SerializedSkillWinBreakdownRow[] | null {
     if (!rows?.length) return null;
-    const scopedRows = rows.flatMap((row) => {
+    return rows.map((row) => {
         let series: SkillActivationBucketSeries | undefined;
         if (row.cohort === "variant" && row.variantId !== null) {
             series = buckets.byVariant?.[String(row.variantId)];
         } else if (row.cohort === "activatedAny" || row.isTotal) {
             series = buckets;
         }
-        // "Neither" has no proc location, and legacy payloads have no per-variant series.
-        if (!series) return [];
+        // These cohorts have no activation distance. Keep their place in the table.
+        if (!series) return {
+            ...row,
+            apps: 0,
+            cellsByStrategy: Object.fromEntries(STRATS.map(strategy => [String(strategy), null])),
+            total: null,
+        };
 
         const cellsByStrategy = Object.fromEntries(
             STRATS.map((strategy) => {
@@ -75,10 +66,8 @@ export function buildBucketRangeWinBreakdownRows(
             apps: sumBucketRange(series.all, start, end),
             wins: sumBucketRange(series.win, start, end),
         };
-        return [{ ...row, apps: total.apps, cellsByStrategy, total }];
+        return { ...row, apps: total.apps, cellsByStrategy, total };
     });
-
-    return scopedRows.length > 0 ? scopedRows : null;
 }
 
 interface SerializedWinBreakdownTableProps {
@@ -111,7 +100,11 @@ const SerializedWinBreakdownTable: React.FC<SerializedWinBreakdownTableProps> = 
                 <tbody>
                     {rows.map(({ label, apps, isTotal, variantId, cohort, observationUnit, cellsByStrategy, total }) => {
                         const isNeither = cohort === "activatedNeither";
-                        const countNoun = observationUnit ?? (isNeither || cohort === 'notLearned' ? "entries" : "activations");
+                        const unavailableInRange = !!rangeLabel && total === null;
+                        const rawUnit = (observationUnit === "entries" ? "umas" : observationUnit) ?? (isNeither || cohort === 'notLearned' ? "umas" : "activations");
+                        const countNoun = apps === 1
+                            ? (rawUnit === "umas" ? "uma" : rawUnit === "activations" ? "activation" : rawUnit)
+                            : rawUnit;
                         return (
                             <tr
                                 key={cohort === "variant" ? `variant-${variantId}` : cohort ?? variantId ?? "all"}
@@ -119,14 +112,16 @@ const SerializedWinBreakdownTable: React.FC<SerializedWinBreakdownTableProps> = 
                             >
                                 <td
                                     className="swb-label"
-                                    title={cohort === 'notLearned'
-                                        ? `${label} (${apps} runner entries where no skill variant was learned)`
-                                        : observationUnit ? `${label} (${apps} runner entries; each runner counted once)` : isNeither
-                                        ? `${label} (${apps} entries where no skill variant activated)`
-                                        : `${label} (${apps} activations)`}
+                                    title={unavailableInRange
+                                        ? `${label} (not available for an activation-distance range)`
+                                        : cohort === 'notLearned'
+                                        ? `${label} (${apps.toLocaleString('en-US')} ${apps === 1 ? 'uma' : 'umas'} where no skill variant was learned)`
+                                        : observationUnit ? `${label} (${apps.toLocaleString('en-US')} ${countNoun})` : isNeither
+                                        ? `${label} (${apps.toLocaleString('en-US')} ${apps === 1 ? 'uma' : 'umas'} where no skill variant activated)`
+                                        : `${label} (${apps.toLocaleString('en-US')} ${countNoun})`}
                                 >
                                     {label}
-                                    <span className="swb-apps"> ({apps} {countNoun})</span>
+                                    <span className="swb-apps"> ({unavailableInRange ? '-' : apps.toLocaleString('en-US')} {countNoun})</span>
                                 </td>
                                 {STRATS.map((strategy) => {
                                     const { el, title } = formatSerializedWinBreakdownCell(cellsByStrategy[String(strategy)]);

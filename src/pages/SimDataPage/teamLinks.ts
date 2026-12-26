@@ -60,9 +60,11 @@ export function decodeTeamLinkTarget(team: string | null, _legacyMember: string 
     return null;
 }
 
-export function teamShareUrl(teamId: string): string {
+export function teamShareUrl(teamId: string, snapshotId?: string): string {
     const url = new URL(window.location.href);
-    url.search = new URLSearchParams({ tab: 'archetypes', team: encodeTeamLinkTarget(teamId) }).toString();
+    const params = new URLSearchParams({ tab: 'archetypes', team: encodeTeamLinkTarget(teamId) });
+    if (snapshotId) params.set('snapshot', snapshotId);
+    url.search = params.toString();
     url.hash = '';
     return url.toString();
 }

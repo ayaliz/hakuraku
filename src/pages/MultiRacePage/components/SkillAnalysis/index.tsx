@@ -9,7 +9,11 @@ import { STRATS, DoubleProcBreakdown, LocalDoubleProcSummary, matchesRepresentat
 import WinBreakdownTable from "./WinBreakdownTable";
 import SerializedWinBreakdownTable, { buildBucketRangeWinBreakdownRows, filterWinBreakdownRows } from "./SerializedWinBreakdownTable";
 import DoubleProcTable, { computeDoubleProcSummary, estimateDoubleOpportunityRate } from "./DoubleProcTable";
-import { STRATEGY_COLORS, STRATEGY_DISPLAY_ORDER, STRATEGY_NAMES } from "../WinDistributionCharts/constants";
+import { STRATEGY_COLORS, STRATEGY_NAMES } from "../WinDistributionCharts/constants";
+import { meetsSkillBuildShare, skillBuildShareLabel, type BuildShareThreshold } from "./skillBuildShare";
+import PaginationControls from "../../../../components/PaginationControls";
+
+const SKILLS_PER_PAGE = 50;
 
 interface SkillAnalysisProps {
     skillStats: Map<number, SkillStats>;
@@ -26,7 +30,9 @@ interface SkillAnalysisProps {
     showStrategyProcRates?: boolean;
     enableActivationSortCycle?: boolean;
     bestTeamPlayerCounts?: boolean;
+    simulationCountLabel?: 'Players' | 'Umas';
     simulationPlayerCounts?: Map<number, { all: number; byStrategy: Record<string, number> }>;
+    simulationBuildPopulation?: Record<string, number>;
 }
 
 type SortKey = "skillName" | "timesActivated" | "learnedByHorses" | "uniqueRaces" | "winRate" | "avgFinishPosition" | "meanDistance" | "medianDistance";
@@ -55,9 +61,17 @@ const SkillAnalysis: React.FC<SkillAnalysisProps> = ({
     showStrategyProcRates = false,
     enableActivationSortCycle = false,
     simulationPlayerCounts,
+    simulationBuildPopulation,
     bestTeamPlayerCounts = false,
+    simulationCountLabel = 'Players',
 }) => {
     const [searchQuery, setSearchQuery] = useState("");
+    const [minBuildShare, setMinBuildShare] = useState<BuildShareThreshold>(1);
+    const hasBuildShareFilter = Boolean(simulationBuildPopulation && simulationPlayerCounts?.size);
+    const isStyleFeatured = (skillId: number, strategy: string) => !hasBuildShareFilter || meetsSkillBuildShare(
+        simulationPlayerCounts?.get(skillId)?.byStrategy[strategy] ?? 0,
+        simulationBuildPopulation?.[strategy] ?? 0, minBuildShare,
+    );
     const [selectedStrategy, setSelectedStrategy] = useState<string>("all");
     const [selectedCharaFilter, setSelectedCharaFilter] = useState<string>("all");
     const [selectedOwnCharaFilter, setSelectedOwnCharaFilter] = useState<string>("all");
@@ -97,7 +111,7 @@ const SkillAnalysis: React.FC<SkillAnalysisProps> = ({
             grouped.get(c.charaId)!.push(c);
         });
         const options: PortraitSelectOption[] = [
-            { label: "Own Umas", value: "own" },
+            { label: "Own umas", value: "own" },
         ];
         grouped.forEach((versions, charaId) => {
             if (versions.length === 1) {
@@ -244,7 +258,9 @@ const SkillAnalysis: React.FC<SkillAnalysisProps> = ({
             }
             const stratKey = String(selectedStrategy);
             return Array.from(skillStats.values())
-                .filter((skill) => (skill.timesActivatedByStrategy?.[stratKey] ?? 0) > 0)
+                .filter((skill) => (simulationBuildPopulation
+                    ? skill.learnedByHorsesByStrategy?.[stratKey] ?? 0
+                    : skill.timesActivatedByStrategy?.[stratKey] ?? 0) > 0)
                 .map((skill) => ({
                     ...skill,
                     timesActivated: skill.timesActivatedByStrategy?.[stratKey] ?? skill.timesActivated,
@@ -362,7 +378,7 @@ const SkillAnalysis: React.FC<SkillAnalysisProps> = ({
         });
 
         return filteredStats;
-    }, [skillStats, precomputedBuckets, hasLazyBucketMode, skillActivations, filteredHorses, selectedStrategy, selectedCharaFilter, ownCharaHorseKeys, minDist, maxDist]);
+    }, [skillStats, precomputedBuckets, hasLazyBucketMode, skillActivations, filteredHorses, selectedStrategy, selectedCharaFilter, ownCharaHorseKeys, minDist, maxDist, simulationBuildPopulation]);
 
     const filteredSkills = useMemo(() => {
         const query = searchQuery.toLowerCase().trim();
@@ -370,9 +386,11 @@ const SkillAnalysis: React.FC<SkillAnalysisProps> = ({
             const matchesSearch = !query ||
                 (skill.skillNames?.some(n => n.toLowerCase().includes(query)) || skill.skillName.toLowerCase().includes(query)) ||
                 skill.skillId.toString().includes(query);
-            return matchesSearch;
+            return matchesSearch && (selectedStrategy === "all"
+                ? STRATS.some(strategy => isStyleFeatured(skill.skillId, String(strategy)))
+                : isStyleFeatured(skill.skillId, selectedStrategy));
         });
-    }, [activeSkillStats, searchQuery]);
+    }, [activeSkillStats, searchQuery, selectedStrategy, minBuildShare, simulationPlayerCounts, simulationBuildPopulation]);
 
     const sortedSkills = useMemo(() => {
         return [...filteredSkills].sort((a, b) => {
@@ -422,6 +440,13 @@ const SkillAnalysis: React.FC<SkillAnalysisProps> = ({
             return sortDir === "asc" ? cmp : -cmp;
         });
     }, [filteredSkills, sortKey, sortDir, activationSortMode, enableActivationSortCycle, simulationPlayerCounts, selectedStrategy]);
+
+    const [page, setPage] = useState(1);
+    useEffect(() => { setPage(1); }, [searchQuery, selectedStrategy, selectedCharaFilter, minDist, maxDist, minBuildShare, sortKey, sortDir, activationSortMode]);
+    const pagedSkills = useMemo(
+        () => sortedSkills.slice((page - 1) * SKILLS_PER_PAGE, page * SKILLS_PER_PAGE),
+        [sortedSkills, page],
+    );
 
 
 
@@ -584,10 +609,14 @@ const SkillAnalysis: React.FC<SkillAnalysisProps> = ({
             const rangeEnd = selectedBucketRange && rangeStart !== undefined
                 ? Math.max(rangeStart, Math.min(selectedBucketRange.end, buckets.length - 1))
                 : undefined;
-            const rangeBreakdown = rangeStart !== undefined && rangeEnd !== undefined
-                ? buildBucketRangeWinBreakdownRows(detailData.winBreakdown, detailData.rangeBuckets ?? bucketData, rangeStart, rangeEnd)
-                : detailData.winBreakdown;
-            const filteredWinBreakdown = filterWinBreakdownRows(rangeBreakdown, selectedStrategy);
+            const allowedWinStyles = hasBuildShareFilter
+                ? STRATS.filter(strategy => isStyleFeatured(skill.skillId, String(strategy))).map(String)
+                : undefined;
+            const visibleWinBreakdown = filterWinBreakdownRows(detailData.winBreakdown, selectedStrategy, allowedWinStyles);
+            const filteredWinBreakdown = rangeStart !== undefined && rangeEnd !== undefined
+                ? filterWinBreakdownRows(buildBucketRangeWinBreakdownRows(visibleWinBreakdown,
+                    detailData.rangeBuckets ?? bucketData, rangeStart, rangeEnd), selectedStrategy, allowedWinStyles, true)
+                : visibleWinBreakdown;
             const rangeLabel = rangeStart !== undefined && rangeEnd !== undefined
                 ? `${Math.round((rangeStart / buckets.length) * avgRaceDistance)}–${Math.round(((rangeEnd + 1) / buckets.length) * avgRaceDistance)}m${detailData.rangeObservationLabel ? ` - ${detailData.rangeObservationLabel}` : ''}`
                 : undefined;
@@ -610,6 +639,14 @@ const SkillAnalysis: React.FC<SkillAnalysisProps> = ({
                 <tr key={`heatmap-${skill.skillId}`} className="heatmap-row">
                     <td colSpan={6} className="p-0">
                         <div className="inline-heatmap-container">
+                            <DoubleProcTable breakdown={doubleProcBreakdown} />
+                            <SerializedWinBreakdownTable
+                                rows={filteredWinBreakdown}
+                                rangeLabel={rangeLabel}
+                                onClearRange={rangeLabel ? () => clearBucketRange(skill.skillId) : undefined}
+                            />
+                            <section className="swb-container" aria-label="Activation timing">
+                            <h5 className="swb-header">Activation timing</h5>
                             <div
                                 className={selectedBucketRange ? "heatmap-track heatmap-track--has-selection" : "heatmap-track"}
                                 onPointerDown={canSelectRange ? (event) => beginBucketDrag(skill.skillId, buckets.length, event) : undefined}
@@ -652,12 +689,7 @@ const SkillAnalysis: React.FC<SkillAnalysisProps> = ({
                                 <span className="heatmap-label--spurt">Spurt</span>
                                 <span className="heatmap-label--end">{Math.round(avgRaceDistance)}m</span>
                             </div>
-                            <DoubleProcTable breakdown={doubleProcBreakdown} />
-                            <SerializedWinBreakdownTable
-                                rows={filteredWinBreakdown}
-                                rangeLabel={rangeLabel}
-                                onClearRange={rangeLabel ? () => clearBucketRange(skill.skillId) : undefined}
-                            />
+                            </section>
                         </div>
                     </td>
                 </tr>
@@ -809,7 +841,7 @@ const SkillAnalysis: React.FC<SkillAnalysisProps> = ({
 
     return (
         <>
-            <div className="skill-search-container">
+            <div className={`skill-search-container${hasBuildShareFilter ? ' skill-search-container--build-share' : ''}`}>
                 <input
                     type="text"
                     className="skill-search-input"
@@ -832,7 +864,7 @@ const SkillAnalysis: React.FC<SkillAnalysisProps> = ({
                 {supportsLocalHorseFilters && (
                     <PortraitSelect
                         value={selectedCharaFilter}
-                        defaultLabel="All Umas"
+                        defaultLabel="All umas"
                         options={allCharaDropdownOptions}
                         onChange={setSelectedCharaFilter}
                     />
@@ -841,7 +873,7 @@ const SkillAnalysis: React.FC<SkillAnalysisProps> = ({
                 {supportsLocalHorseFilters && ownCharaDropdownOptions.length > 0 && (
                     <PortraitSelect
                         value={selectedOwnCharaFilter}
-                        defaultLabel="Any Uma"
+                        defaultLabel="Any uma"
                         options={ownCharaDropdownOptions}
                         onChange={v => {
                             setSelectedOwnCharaFilter(v);
@@ -875,6 +907,20 @@ const SkillAnalysis: React.FC<SkillAnalysisProps> = ({
                 <span className="skill-count-label">
                     {filteredSkills.length} of {skillsArray.length} skills
                 </span>
+                {hasBuildShareFilter && (
+                    <div className="sim-performer-mode-control skill-build-share-toggle">
+                        <span title="Share of builds within each running style.">Minimum skill popularity within style</span>
+                        <div className="sim-segmented" role="group" aria-label="Skill build share">
+                        {([1, 2, 3, 0] as const).map(value => (
+                            <button key={value} type="button" className={minBuildShare === value ? 'is-active' : ''}
+                                aria-pressed={minBuildShare === value} onClick={() => setMinBuildShare(value)}
+                                title={value ? `At least ${value}% of the style's builds and at least 10 builds` : 'Show all builds, including small samples'}>
+                                {value ? `≥${value}%` : 'All'}
+                            </button>
+                        ))}
+                        </div>
+                    </div>
+                )}
             </div>
 
             <div className="analysis-table-container">
@@ -885,14 +931,12 @@ const SkillAnalysis: React.FC<SkillAnalysisProps> = ({
                                 Skill {renderSortIndicator("skillName")}
                             </th>
                             <th className="sortable" onClick={() => handleSort("learnedByHorses")}>
-                                {simulationPlayerCounts ? 'Players' : 'Learned'} {renderSortIndicator("learnedByHorses")}
+                                {simulationPlayerCounts ? simulationCountLabel : 'Learned'} {renderSortIndicator("learnedByHorses")}
                             </th>
                             <th
                                 className="sortable"
                                 onClick={() => handleSort("timesActivated")}
-                                title={simulationPlayerCounts ? 'Observed procs, including repeats and setup activations. Rate counts each learned runner entry at most once.' : enableActivationSortCycle
-                                    ? "Natural activations; rate excludes observations forced by 564 Escapades. Sort by count, rate, or both."
-                                    : "Natural activations; rate excludes observations forced by 564 Escapades."}
+                                title={simulationPlayerCounts ? 'Number of procs.' : "Rate excludes observations forced by 564 Escapades."}
                             >
                                 {simulationPlayerCounts ? 'Activations' : 'Natural activations'} {renderSortIndicator("timesActivated")}
                             </th>
@@ -906,7 +950,7 @@ const SkillAnalysis: React.FC<SkillAnalysisProps> = ({
                         </tr>
                     </thead>
                     <tbody>
-                        {sortedSkills.map(skill => {
+                        {pagedSkills.map(skill => {
                             const isExpanded = expandedSkillId === skill.skillId;
                             const activationOpportunities = skill.activationOpportunities ?? skill.learnedByHorses;
                             const activationPct = activationOpportunities > 0
@@ -931,22 +975,22 @@ const SkillAnalysis: React.FC<SkillAnalysisProps> = ({
                                             )}
                                         </div>
                                     </td>
-                                    <td title={simulationPlayerCounts ? bestTeamPlayerCounts ? `Players whose best active team has this skill. Performance statistics use ${skill.learnedByHorses.toLocaleString()} learned runner entries from the full simulation.` : `${skill.learnedByHorses.toLocaleString()} learned runner entries` : undefined}>{simulationPlayerCounts ? playerCount(skill.skillId).toLocaleString() : skill.learnedByHorses}</td>
+                                    <td title={simulationCountLabel === 'Umas' ? 'Unique builds with this skill.' : simulationPlayerCounts ? bestTeamPlayerCounts ? 'Players whose best team has this skill.' : `${skill.learnedByHorses.toLocaleString('en-US')} umas` : undefined}>{simulationPlayerCounts ? simulationPlayerCounts.has(skill.skillId) ? playerCount(skill.skillId).toLocaleString('en-US') : '—' : skill.learnedByHorses.toLocaleString('en-US')}</td>
                                     <td>
-                                        {skill.timesActivated}
+                                        {skill.timesActivated.toLocaleString('en-US')}
                                         <span
                                             className="skill-activation-pct"
-                                            title={simulationPlayerCounts ? `${skill.uniqueHorses.toLocaleString()} activated runner entries / ${activationOpportunities.toLocaleString()} learned entries` : `${skill.uniqueHorses} natural proc${skill.uniqueHorses === 1 ? "" : "s"} / ${activationOpportunities} observable learned entr${activationOpportunities === 1 ? "y" : "ies"}${(skill.forcedActivationHorses ?? 0) > 0 ? `; ${skill.forcedActivationHorses} forced-only entr${skill.forcedActivationHorses === 1 ? "y" : "ies"} excluded` : ""}`}
+                                            title={simulationPlayerCounts ? `${skill.uniqueHorses.toLocaleString('en-US')} / ${activationOpportunities.toLocaleString('en-US')} umas activated` : `${skill.uniqueHorses} / ${activationOpportunities} umas procced naturally${(skill.forcedActivationHorses ?? 0) > 0 ? ` (${skill.forcedActivationHorses} 564 forced excluded)` : ""}`}
                                         >
                                             ({activationPct.toFixed(1)}%)
                                         </span>
                                         {showStrategyProcRates && selectedStrategy === "all" && (
                                             <div className="skill-style-proc-rates">
-                                                {STRATEGY_DISPLAY_ORDER.map(strategy => {
+                                                {STRATS.map(strategy => {
                                                     const strategyKey = String(strategy);
                                                     const learned = skill.learnedByHorsesByStrategy?.[strategyKey] ?? 0;
                                                     const opportunities = skill.activationOpportunitiesByStrategy?.[strategyKey] ?? learned;
-                                                    if (opportunities === 0) return null;
+                                                    const available = opportunities > 0 && isStyleFeatured(skill.skillId, strategyKey);
                                                     const activations = skill.uniqueHorsesByStrategy?.[strategyKey]
                                                         ?? skill.timesActivatedByStrategy?.[strategyKey]
                                                         ?? 0;
@@ -955,26 +999,28 @@ const SkillAnalysis: React.FC<SkillAnalysisProps> = ({
                                                     return (
                                                         <span
                                                             key={strategy}
-                                                            className="skill-style-proc-rate"
-                                                            title={simulationPlayerCounts ? `${styleName}: ${activations.toLocaleString()} activated runner entries / ${opportunities.toLocaleString()} learned entries` : `${styleName}: ${activations} natural activations / ${opportunities} observable learned entries${opportunities !== learned ? ` (${learned - opportunities} forced-only excluded)` : ""}`}
+                                                            className={`skill-style-proc-rate${available ? '' : ' skill-style-proc-rate--unavailable'}`}
+                                                            title={`${!available ? opportunities === 0 ? 'No umas with this skill for this style. ' : 'Below the current minimum skill popularity. ' : ''}${simulationPlayerCounts ? `${styleName}: ${activations.toLocaleString('en-US')} / ${opportunities.toLocaleString('en-US')} umas activated${simulationBuildPopulation ? `; ${skillBuildShareLabel(simulationPlayerCounts.get(skill.skillId)?.byStrategy[strategyKey] ?? 0, simulationBuildPopulation[strategyKey] ?? 0, styleName)}` : ''}` : `${styleName}: ${activations} / ${opportunities} umas procced naturally${opportunities !== learned ? ` (${learned - opportunities} 564 forced excluded)` : ""}`}`}
                                                         >
                                                             <span
                                                                 className="skill-style-proc-dot"
                                                                 style={{ backgroundColor: STRATEGY_COLORS[strategy] }}
                                                             />
                                                             <span>{styleName.split(" ")[0]}</span>
-                                                            <strong>{procRate.toFixed(1)}%</strong>
+                                                            <strong>{available ? `${procRate.toFixed(1)}%` : '-'}</strong>
                                                         </span>
                                                     );
                                                 })}
                                             </div>
                                         )}
                                     </td>
-                                    <td title={simulationPlayerCounts ? 'Approximate distance from course buckets; available after expanding this skill.' : undefined}>{Number.isFinite(skill.meanDistance) ? `${simulationPlayerCounts ? '~' : ''}${skill.meanDistance.toFixed(0)}m` : '—'}</td>
-                                    <td title={simulationPlayerCounts ? 'Approximate median from course buckets; available after expanding this skill.' : undefined}>{Number.isFinite(skill.medianDistance) ? `${simulationPlayerCounts ? '~' : ''}${skill.medianDistance.toFixed(0)}m` : '—'}</td>
+                                    <td>{Number.isFinite(skill.meanDistance) ? `${simulationPlayerCounts ? '~' : ''}${skill.meanDistance.toFixed(0)}m` : '—'}</td>
+                                    <td>{Number.isFinite(skill.medianDistance) ? `${simulationPlayerCounts ? '~' : ''}${skill.medianDistance.toFixed(0)}m` : '—'}</td>
                                     <td>
-                                        <span className="expand-icon">
-                                            {isExpanded ? "▼" : "▶"}
+                                        <span className={`expand-icon${isExpanded ? " is-expanded" : ""}`} aria-hidden="true">
+                                            <svg width="12" height="12" viewBox="0 0 12 12" fill="none" style={{ transform: isExpanded ? "rotate(90deg)" : undefined, transition: "transform 0.15s ease", display: "block" }}>
+                                                <path d="M4.25 2.5L7.75 6L4.25 9.5" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
+                                            </svg>
                                         </span>
                                     </td>
                                 </tr>,
@@ -984,6 +1030,16 @@ const SkillAnalysis: React.FC<SkillAnalysisProps> = ({
                     </tbody>
                 </table>
             </div>
+            {sortedSkills.length > SKILLS_PER_PAGE && (
+                <PaginationControls
+                    currentPage={page}
+                    totalItems={sortedSkills.length}
+                    pageSize={SKILLS_PER_PAGE}
+                    allowPageJump
+                    className="pagination-controls--compact mt-3"
+                    onPageChange={setPage}
+                />
+            )}
         </>
     );
 };

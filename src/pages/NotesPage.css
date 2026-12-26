@@ -152,7 +152,11 @@
 }
 
 .np-md-container a {
-    color: var(--haku-accent);
+    color: #8be0a2;
+}
+
+.np-md-container a:hover {
+    color: #b4f0c4;
 }
 
 .np-md-container img {
@@ -190,6 +194,20 @@
     padding: 5px 12px;
     color: var(--haku-text-secondary);
     text-align: center;
+}
+
+.np-md-container blockquote {
+    margin: 0 0 20px;
+    padding: 12px 16px;
+    border: 1px solid rgba(251, 191, 36, 0.28);
+    border-left: 3px solid #f59e0b;
+    border-radius: 6px;
+    background-color: rgba(251, 191, 36, 0.07);
+}
+
+.np-md-container blockquote p {
+    margin: 0;
+    color: #e2e8f0;
 }
 
 .np-md-container .np-md-details {

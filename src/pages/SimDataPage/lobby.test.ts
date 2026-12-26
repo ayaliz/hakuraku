@@ -5,12 +5,15 @@ import {
     changeLobbyRunnerIdentity,
     createBlankLobbyRunnerEdit,
     createLobbyRunnerEdit,
+    capturedLobbyRunnerKey,
+    customLobbyRunnerKey,
     generateLobbySeed,
     isLobbyRunnerEditChanged,
     lobbySeedFromUint32,
     lowerRarityOwnedUniqueSkillId,
     lobbySkillFamilyId,
     lobbySimulationTeamIds,
+    lobbyTeamResultSource,
     ownedUniqueSkillId,
     replaceLobbySkillFamily,
     rearrangeLobbyRunners,
@@ -18,6 +21,7 @@ import {
     stageLobbyRace,
     toLobbyRunnerOverride,
     type LobbyDraft,
+    type LobbyRunnerEdit,
     type SimDataLobbyRace,
 } from './lobby';
 import type { Build, Performer } from './types';
@@ -51,7 +55,7 @@ test('maps generated lobby seeds into the positive System.Random range', () => {
 
 test('adds native running style context only to individual Debuffer labels', () => {
     assert.equal(styleName(6, false), 'Debuffer');
-    assert.equal(styleName(6, false, 1), 'Debuffer (Front Runner)');
+    assert.equal(styleName(6, false, 1), 'Debuffer (Front)');
     assert.equal(styleName(4, true, 4), 'End');
 });
 
@@ -113,7 +117,7 @@ test('removing or moving an imported runner materializes affected teams without 
     const first = team('a'.repeat(64), 1);
     const second = team('b'.repeat(64), 4);
     const draft: LobbyDraft = {
-        mood: '5', seed: '', gates: { [`${first.id}:0`]: 2, [`${second.id}:1`]: 7 },
+        mood: '5', seed: '', gates: { [capturedLobbyRunnerKey(0, 0)]: 2, [capturedLobbyRunnerKey(1, 1)]: 7 },
         runnerEdits: {}, customRunners: {}, customRunnerSourceIds: {}, customRunnerStyles: {}, customRunnerScores: {}, customTeamOrigins: {},
     };
     const removed = rearrangeLobbyRunners([first, second, null], draft, { teamIndex: 0, memberIndex: 1 }, null);
@@ -142,8 +146,136 @@ test('removing or moving an imported runner materializes affected teams without 
     assert.deepEqual(restored.draft.customRunners, {});
     assert.deepEqual(restored.draft.customRunnerScores, {});
     assert.deepEqual(restored.draft.customTeamOrigins, {});
-    assert.equal(restored.draft.gates[`${first.id}:0`], 2);
-    assert.equal(restored.draft.gates[`${second.id}:1`], 7);
+    assert.equal(restored.draft.gates[capturedLobbyRunnerKey(0, 0)], 2);
+    assert.equal(restored.draft.gates[capturedLobbyRunnerKey(1, 1)], 7);
+});
+
+function duplicateLobbyFixture() {
+    const build = (id: string, card: number): Build => ({
+        id, card, chara: Math.floor(card / 100), style: 1, racingStyle: 1, score: 20000,
+        stats: [1200, 1200, 1200, 1200, 1200], aptitudes: ['A', 'A', 'A'], skills: [], trainedIds: [],
+    });
+    const captured: Performer = {
+        id: 'a'.repeat(64), owner: { id: 'p1', names: [] },
+        members: [build('a0', 100101), build('a1', 100201), build('a2', 100301)],
+        n: 2713, wins: 2483, ci: [.9, .93], memberWins: [0, 0, 2483],
+    };
+    const draft: LobbyDraft = {
+        mood: '5', seed: '', gates: {}, runnerEdits: {}, customRunners: {}, customRunnerOrigins: {},
+        customRunnerSourceKinds: {}, customRunnerSourceIds: {}, customRunnerStyles: {}, customRunnerScores: {}, customTeamOrigins: {},
+    };
+    const fill = (slot: number, members: Build[]) => members.forEach((runner, memberIndex) => {
+        const key = customLobbyRunnerKey(slot, memberIndex);
+        draft.customRunners[key] = createLobbyRunnerEdit(runner)!;
+        draft.customRunnerOrigins![key] = runner;
+        draft.customRunnerSourceKinds![key] = 'archetype';
+        draft.customRunnerSourceIds[key] = runner.id;
+        draft.customRunnerStyles[key] = runner.style;
+        draft.customRunnerScores[key] = runner.score;
+    });
+    return { build, captured, draft, fill };
+}
+
+test('swapping back after adding the source team keeps a custom copy with independent edits and gates', () => {
+    const { build, captured, draft, fill } = duplicateLobbyFixture();
+    fill(0, [build('b0', 100401), build('b1', 100501), build('b2', 100601)]);
+    draft.gates[customLobbyRunnerKey(0, 0)] = 4;
+    draft.gates[capturedLobbyRunnerKey(1, 0)] = 2;
+    draft.runnerEdits[capturedLobbyRunnerKey(1, 0)] = {
+        ...createLobbyRunnerEdit(captured.members[0])!, stats: [1200, 1200, 1200, 1200, 1300],
+    };
+    const from = { teamIndex: 1, memberIndex: 0 }, to = { teamIndex: 0, memberIndex: 0 };
+    const moved = rearrangeLobbyRunners([null, captured, null], draft, from, to)!;
+    assert.deepEqual(moved.teams, [null, null, null]);
+    // The original team can now be added to the remaining empty slot.
+    moved.draft.gates[capturedLobbyRunnerKey(2, 0)] = 7;
+    moved.draft.runnerEdits[capturedLobbyRunnerKey(2, 0)] = {
+        ...createLobbyRunnerEdit(captured.members[0])!, stats: [1200, 1200, 1200, 1200, 1500],
+    };
+    const restored = rearrangeLobbyRunners([null, null, captured], moved.draft, from, to)!;
+    assert.deepEqual(restored.teams, [null, null, captured]);
+    assert.equal(Object.keys(restored.draft.customRunners).length, 6);
+    assert.deepEqual([0, 1, 2].map(member => restored.draft.customRunnerSourceIds[customLobbyRunnerKey(1, member)]),
+        captured.members.map(member => member.id));
+    assert.equal(restored.draft.customRunners[customLobbyRunnerKey(1, 0)].stats[4], 1300);
+    assert.equal(restored.draft.runnerEdits[capturedLobbyRunnerKey(2, 0)].stats[4], 1500);
+    assert.equal(restored.draft.gates[customLobbyRunnerKey(0, 0)], 4);
+    assert.equal(restored.draft.gates[customLobbyRunnerKey(1, 0)], 2);
+    assert.equal(restored.draft.gates[capturedLobbyRunnerKey(2, 0)], 7);
+    assert.deepEqual(lobbySimulationTeamIds(restored.teams, restored.draft), [null, null, captured.id]);
+});
+
+test('two restored copies share no captured state or duplicate simulation team IDs', () => {
+    const { captured, draft, fill } = duplicateLobbyFixture();
+    for (const slot of [0, 1]) {
+        fill(slot, captured.members as Build[]);
+        draft.customTeamOrigins[slot] = captured;
+        draft.customRunners[customLobbyRunnerKey(slot, 0)].stats[4] = slot === 0 ? 1300 : 1500;
+        draft.gates[customLobbyRunnerKey(slot, 0)] = slot === 0 ? 2 : 7;
+    }
+    const result = rearrangeLobbyRunners([null, null, null], draft,
+        { teamIndex: 0, memberIndex: 0 }, { teamIndex: 1, memberIndex: 0 })!;
+    assert.deepEqual(result.teams, [captured, null, null]);
+    assert.equal(result.draft.runnerEdits[capturedLobbyRunnerKey(0, 0)].stats[4], 1500);
+    assert.equal(result.draft.customRunners[customLobbyRunnerKey(1, 0)].stats[4], 1300);
+    assert.equal(result.draft.gates[capturedLobbyRunnerKey(0, 0)], 7);
+    assert.equal(result.draft.gates[customLobbyRunnerKey(1, 0)], 2);
+    assert.deepEqual(lobbySimulationTeamIds(result.teams, result.draft), [captured.id, null, null]);
+});
+
+test('original results follow an unchanged team reassembled over several moves in another slot and order', () => {
+    const { captured, draft, build } = duplicateLobbyFixture();
+    draft.gates[capturedLobbyRunnerKey(0, 0)] = 4;
+    let state: { teams: (Performer | null)[]; draft: LobbyDraft } = { teams: [captured, null, null], draft };
+    for (const [memberIndex, target] of [[0, 2], [1, 0], [2, 1]]) {
+        state = rearrangeLobbyRunners(state.teams, state.draft,
+            { teamIndex: 0, memberIndex }, { teamIndex: 2, memberIndex: target })!;
+        assert.ok(state);
+        if (memberIndex < 2) assert.equal(lobbyTeamResultSource(state.teams, state.draft, 2), null);
+    }
+    assert.deepEqual(state.teams, [null, null, null]);
+    assert.equal(state.draft.gates[customLobbyRunnerKey(2, 2)], 4);
+    // Replacing the old slot must not discard the result attached to moved Umas.
+    state = { ...state, teams: [{ ...captured, id: 'b'.repeat(64),
+        members: [build('b0', 100401), build('b1', 100501), build('b2', 100601)] }, null, null] };
+    delete state.draft.customTeamOrigins[0];
+    const before = structuredClone(state);
+    const ids = lobbySimulationTeamIds(state.teams, state.draft);
+    assert.equal(lobbyTeamResultSource(state.teams, state.draft, 2), captured);
+    assert.deepEqual(lobbySimulationTeamIds(state.teams, state.draft), ids);
+    assert.deepEqual(state, before);
+});
+
+test('individual source members and duplicate copies show results only for an exact, complete build match', () => {
+    const { captured, draft, fill } = duplicateLobbyFixture();
+    fill(1, [captured.members[2], captured.members[0], captured.members[1]] as Build[]);
+    draft.customRunnerTeamOrigins = Object.fromEntries([0, 1, 2].map(member => [customLobbyRunnerKey(1, member), captured]));
+    assert.equal(lobbyTeamResultSource([null, null, null], draft, 1), captured);
+    const teams = [captured, null, null];
+    const before = structuredClone(draft);
+    assert.equal(lobbyTeamResultSource(teams, draft, 1), captured);
+    assert.deepEqual(lobbySimulationTeamIds(teams, draft), [captured.id, null, null]);
+    assert.deepEqual(draft, before);
+    const changes: ((edit: LobbyRunnerEdit) => void)[] = [
+        edit => { edit.stats[0]++; },
+        edit => { edit.runningStyle = 2; },
+        edit => { edit.skills.push([200331, 1]); },
+        edit => { edit.uniqueSkillLevel++; },
+        edit => { edit.aptitudes[0] = 'S'; },
+        edit => { edit.fanCount = 100000; },
+        edit => { edit.singleModeWinCount = 10; },
+    ];
+    for (const change of changes) {
+        const changed = structuredClone(draft);
+        change(changed.customRunners[customLobbyRunnerKey(1, 0)]);
+        assert.equal(lobbyTeamResultSource(teams, changed, 1), null);
+    }
+    const missing = structuredClone(draft);
+    delete missing.customRunners[customLobbyRunnerKey(1, 2)];
+    assert.equal(lobbyTeamResultSource(teams, missing, 1), null);
+    const repeated = structuredClone(draft);
+    repeated.customRunnerSourceIds[customLobbyRunnerKey(1, 2)] = repeated.customRunnerSourceIds[customLobbyRunnerKey(1, 0)];
+    assert.equal(lobbyTeamResultSource(teams, repeated, 1), null);
 });
 
 test('creates a complete default build for a custom lobby Uma', () => {

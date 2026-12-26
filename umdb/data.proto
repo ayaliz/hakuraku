@@ -112,6 +112,9 @@ message Skill {
     // whether it's even eligible to fire this race; 0 means it's guaranteed-eligible (still subject to its
     // own activation condition). See RaceDataPresenter/utils/witLottery.ts.
     optional int32 activate_lot = 8;
+
+    // Original purchasable gold skill for an evolved skill (zero/absent otherwise).
+    optional int32 evolution_base_skill_id = 9;
 }
 
 message TextData {

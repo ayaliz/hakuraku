@@ -83,9 +83,9 @@ const WinBreakdownTable: React.FC<WinBreakdownTableProps> = ({ skill, horses }) 
                 <tbody>
                     {rows.map(({ label, apps, isTotal, variantId }) => (
                         <tr key={variantId ?? 'all'} className={isTotal ? 'swb-row--total' : ''}>
-                            <td className="swb-label" title={`${label} (${apps} activations)`}>
+                            <td className="swb-label" title={`${label} (${apps.toLocaleString('en-US')} ${apps === 1 ? 'activation' : 'activations'})`}>
                                 {label}
-                                <span className="swb-apps"> ({apps} activations)</span>
+                                <span className="swb-apps"> ({apps.toLocaleString('en-US')} {apps === 1 ? 'activation' : 'activations'})</span>
                             </td>
                             {STRATS.map(s => {
                                 const cell = variantId !== null

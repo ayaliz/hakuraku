@@ -1,35 +1,35 @@
 import GameDataLoader from "../GameDataLoader";
 import UMDatabaseWrapper from "../UMDatabaseWrapper";
 import { fromRaceHorseData } from "../TrainedCharaData";
-import { getDistanceCategory } from "../../components/RaceReplay/utils/speedCalculations";
+import { getDistanceCategory } from "../RaceConditions";
+import { OONIGE_SKILL_ID as RUNAWAY_TRIGGER_SKILL_ID } from "../strategies";
+import {
+    adjustStat,
+    BASE_SPEED_CONSTANT,
+    BASE_SPEED_COURSE_OFFSET,
+    BASE_SPEED_COURSE_SCALE,
+    computeGroundPowerBonus,
+    DISTANCE_PROFICIENCY_MODIFIER,
+    GUTS_TERM_BASE,
+    GUTS_TERM_EXPONENT,
+    GUTS_TERM_SCALE,
+    HP_STRATEGY_COEFFICIENT,
+    LAST_SPURT_BASE_RATIO,
+    LAST_SPURT_MULTIPLIER,
+    MOOD_MODIFIER,
+    OONIGE_COEFFS,
+    SPEED_TERM_COEFF,
+    SPEED_TERM_SCALE,
+    STRATEGY_PHASE_COEFFS,
+    TRACK_STAT_MODIFIER_BASE,
+    TRACK_STAT_MODIFIER_HIGH,
+    TRACK_STAT_MODIFIER_LOW,
+    TRACK_STAT_MODIFIER_MID,
+    TRACK_STAT_THRESHOLD_HIGH,
+    TRACK_STAT_THRESHOLD_LOW,
+    TRACK_STAT_THRESHOLD_MID,
+} from "../racePhysics";
 import type { FrontendHorse, FrontendModel, FrontendRoom, FrontendTeam, RaceRoomModelSpec, TensorPayload } from "./types";
-
-const RUNAWAY_TRIGGER_SKILL_ID = 202051;
-const STAT_CAP = 1200;
-const BASE_SPEED_CONSTANT = 20.0;
-const BASE_SPEED_COURSE_OFFSET = 2000.0;
-const BASE_SPEED_COURSE_SCALE = 1000.0;
-const SPEED_TERM_COEFF = 500.0;
-const SPEED_TERM_SCALE = 0.002;
-const GUTS_TERM_BASE = 450.0;
-const GUTS_TERM_EXPONENT = 0.597;
-const GUTS_TERM_SCALE = 0.0001;
-const LAST_SPURT_MULTIPLIER = 1.05;
-const LAST_SPURT_BASE_RATIO = 0.01;
-const TRACK_STAT_THRESHOLD_HIGH = 900;
-const TRACK_STAT_MODIFIER_HIGH = 1.2;
-const TRACK_STAT_THRESHOLD_MID = 600;
-const TRACK_STAT_MODIFIER_MID = 1.15;
-const TRACK_STAT_THRESHOLD_LOW = 300;
-const TRACK_STAT_MODIFIER_LOW = 1.1;
-const TRACK_STAT_MODIFIER_BASE = 1.05;
-const HP_STRATEGY_COEFFICIENT: Record<number, number> = {
-    1: 0.95,
-    2: 0.89,
-    3: 1.0,
-    4: 0.995,
-    5: 0.86,
-};
 const ACCEL_PHASE_COEFFS: Record<number, number[]> = {
     1: [1.0, 1.0, 0.996],
     2: [0.985, 1.0, 0.996],
@@ -62,36 +62,9 @@ const GROUND_HP_CONSUMPTION_MODIFIER: Record<number, Record<number, number>> = {
     2: { 1: 1.0, 2: 1.0, 3: 1.01, 4: 1.02 },
 };
 
-const MOOD_MODIFIER: Record<number, number> = {
-    5: 1.04,
-    4: 1.02,
-    3: 1.0,
-    2: 0.98,
-    1: 0.96,
-};
-
-const STRATEGY_PHASE_COEFFS: Record<number, number[]> = {
-    1: [1.0, 0.98, 0.962],
-    2: [0.978, 0.991, 0.975],
-    3: [0.938, 0.998, 0.994],
-    4: [0.931, 1.0, 1.0],
-};
-
-const OONIGE_COEFFS = [1.063, 0.962, 0.95];
 const TARGET_SPEED_PHASE_COEFFS: Record<number, number[]> = {
     ...STRATEGY_PHASE_COEFFS,
     5: OONIGE_COEFFS,
-};
-
-const DISTANCE_PROFICIENCY_MODIFIER: Record<number, number> = {
-    8: 1.05,
-    7: 1.0,
-    6: 0.9,
-    5: 0.8,
-    4: 0.6,
-    3: 0.4,
-    2: 0.2,
-    1: 0.1,
 };
 
 const RUNNING_STYLE_TO_APTITUDE_FIELD: Record<number, string> = {
@@ -111,23 +84,7 @@ const TRACK_STAT_FIELD_MAP: Record<string, keyof FrontendHorse> = {
     wisdom: "wiz",
 };
 
-function adjustStat(stat: number, mood: number, bonus = 0): number {
-    let value = stat;
-    if (value > STAT_CAP) {
-        value = STAT_CAP + (value - STAT_CAP) / 2;
-    }
-    return value * (MOOD_MODIFIER[mood] ?? 1.0) + bonus;
-}
 
-function computeGroundPowerBonus(surface: number, condition: number): number {
-    if (surface === 2) {
-        return condition === 2 ? -50 : -100;
-    }
-    if (surface === 1) {
-        return condition === 1 ? 0 : -50;
-    }
-    return 0;
-}
 
 function computeGroundSpeedBonus(condition: number): number {
     return condition === 4 ? -50 : 0;

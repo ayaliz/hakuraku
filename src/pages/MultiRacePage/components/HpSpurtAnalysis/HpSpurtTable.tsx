@@ -3,6 +3,7 @@ import { OverlayTrigger, ProgressBar, Tooltip } from 'react-bootstrap';
 import './HpSpurtAnalysis.css';
 import { CharaHpSpurtStats } from './types';
 import UMDatabaseWrapper from '../../../../data/UMDatabaseWrapper';
+import { computeSkillPoints, getSkillPointCost } from '../../../../data/skillPoints';
 import { unknownCharaTag } from "../../../../components/RaceDataPresenter/utils/RacePresenterUtils";
 import HpSpurtAnalysisDetail from './HpSpurtAnalysisDetail';
 import AssetLoader from '../../../../data/AssetLoader';
@@ -77,29 +78,18 @@ function getMoodIcons() {
 
 const StatsCell: React.FC<{ stat: CharaHpSpurtStats }> = ({ stat }) => {
     const tc = stat.trainedChara;
-    const skillBreakdown = tc.skills.map(cs => {
-        const base = UMDatabaseWrapper.skillNeedPoints[cs.skillId] ?? 0;
-        let upgrade = 0;
-        if (UMDatabaseWrapper.skills[cs.skillId]?.rarity === 2) {
-            const lastDigit = cs.skillId % 10;
-            const flippedId = lastDigit === 1 ? cs.skillId + 1 : cs.skillId - 1;
-            upgrade = UMDatabaseWrapper.skillNeedPoints[flippedId] ?? 0;
-        } else if (UMDatabaseWrapper.skills[cs.skillId]?.rarity === 1 && cs.skillId % 10 === 1) {
-            const pairedId = cs.skillId + 1;
-            if (UMDatabaseWrapper.skills[pairedId]?.rarity === 1) {
-                upgrade = UMDatabaseWrapper.skillNeedPoints[pairedId] ?? 0;
-            }
-        }
-        return { name: UMDatabaseWrapper.skillNameWithEnglishFallback(cs.skillId), base, upgrade, total: base + upgrade };
-    }).filter(s => s.total > 0);
-
-    const totalSkillPoints = skillBreakdown.reduce((sum, s) => sum + s.total, 0);
+    const skillIds = new Set(tc.skills.map(skill => skill.skillId));
+    const skillBreakdown = Array.from(skillIds, skillId => ({
+        name: UMDatabaseWrapper.skillNameWithEnglishFallback(skillId),
+        ...getSkillPointCost(skillId),
+    })).filter(skill => skill.total > 0);
+    const totalSkillPoints = computeSkillPoints(skillIds);
 
     const spTooltip = (
         <Tooltip id={`sp-${stat.uniqueId}`}>
             <div className="hp-skill-cell">
                 {skillBreakdown.map((s, i) => (
-                    <div key={i}>{s.name}: {s.upgrade > 0 ? `${s.base}+${s.upgrade}` : s.base}</div>
+                    <div key={i}>{s.name}: {s.parts.join('+')}</div>
                 ))}
             </div>
         </Tooltip>
@@ -238,7 +228,7 @@ const HpSpurtTable: React.FC<HpSpurtTableProps> = ({ stats }) => {
                     <tr>
                         <th className="hp-col-expand"></th>
                         <SortableHeader columnKey="charaName">Uma</SortableHeader>
-                        <th>Stats <span className="hp-sort-indicator" title="The sixth value is total SP in terms of learned skills, using costs without any hint levels.">ⓘ</span></th>
+                        <th>Stats <span className="haku-info-icon" title="6th value is total base SP of learned skills (no hint discounts).">i</span></th>
                         <th className="hp-col-center">Mood</th>
                         <SortableHeader columnKey="rankScore" className="hp-col-center">Score</SortableHeader>
                         <SortableHeader columnKey="totalRuns" className="hp-col-center">Runs</SortableHeader>

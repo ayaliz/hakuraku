@@ -1,9 +1,14 @@
 /* src/dark-mode.css */
 
 :root {
+  color-scheme: dark;
   --bs-body-color: #f0f2f5;
   --bs-body-color-rgb: 240, 242, 245;
   --bs-body-bg: #1a1d21;
+  --bs-link-color: #8be0a2;
+  --bs-link-color-rgb: 139, 224, 162;
+  --bs-link-hover-color: #b4f0c4;
+  --bs-link-hover-color-rgb: 180, 240, 196;
   --bs-secondary-color: #9ba3b0;
   --bs-emphasis-color: #f0f2f5;
   --bs-border-color: rgba(75, 85, 99, 0.35);
@@ -25,9 +30,9 @@
   --haku-bg-2: #2a2f36;
   --haku-bg-3: #343a40;
   --haku-border: rgba(75, 85, 99, 0.35);
-  --haku-border-accent: rgba(99, 102, 241, 0.45);
-  --haku-accent: #667eea;
-  --haku-accent-2: #764ba2;
+  --haku-border-accent: rgba(101, 210, 131, 0.42);
+  --haku-accent: #3d8b5c;
+  --haku-accent-2: #2c6745;
   --haku-text-primary: #f0f2f5;
   --haku-text-secondary: #9ba3b0;
   --haku-text-muted: #6b7280;
@@ -46,6 +51,22 @@ body {
 .card {
   background-color: var(--haku-bg-2);
   border-color: var(--haku-border);
+}
+
+.alert-info {
+  --bs-alert-color: var(--haku-text-primary);
+  --bs-alert-bg: rgba(42, 47, 54, 0.85);
+  --bs-alert-border-color: rgba(101, 210, 131, 0.3);
+  --bs-alert-link-color: #8be0a2;
+  border-radius: var(--haku-radius);
+}
+
+.alert-info a {
+  color: #8be0a2;
+}
+
+.alert-info a:hover {
+  color: #b4f0c4;
 }
 
 .table {
@@ -131,6 +152,50 @@ body {
   --bs-modal-footer-border-color: var(--haku-border);
 }
 
+.modal-backdrop.show {
+  opacity: 0.75;
+}
+
+.modal .btn-close {
+  filter: var(--bs-btn-close-white-filter, invert(1) grayscale(100%) brightness(200%));
+}
+
+.haku-info-icon,
+.col-info-icon,
+.toggle-info-icon,
+.rdp-analysis-info,
+.sbm-item-info {
+  display: inline-flex !important;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  padding: 0 !important;
+  border: 1px solid #59697d !important;
+  border-radius: 50% !important;
+  background: transparent !important;
+  color: #8a99ad !important;
+  font-family: Georgia, serif !important;
+  font-size: 11px !important;
+  font-weight: 700 !important;
+  font-style: italic !important;
+  line-height: 1 !important;
+  flex-shrink: 0;
+  cursor: help;
+  vertical-align: middle;
+  transition: color 0.15s ease, border-color 0.15s ease;
+}
+
+.haku-info-icon:hover,
+.col-info-icon:hover,
+.toggle-info-icon:hover,
+.rdp-analysis-info:hover,
+.rdp-analysis-info:focus-visible,
+.sbm-item-info:hover {
+  color: #c5d1e0 !important;
+  border-color: #93a4ba !important;
+}
+
 .table-bordered,
 .table-bordered td,
 .table-bordered th {
@@ -164,6 +229,7 @@ body {
   background-color: var(--haku-bg-3);
   color: var(--haku-text-primary);
   border-color: rgba(75, 85, 99, 0.5);
+  --bs-form-select-bg-img: url("data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3e%3cpath fill='none' stroke='%23cbd5e1' stroke-linecap='round' stroke-linejoin='round' stroke-width='2' d='m2 5 6 6 6-6'/%3e%3c/svg%3e");
 }
 
 .form-select:focus {
@@ -204,9 +270,12 @@ body {
 .haku-nav .nav-link {
   color: var(--haku-text-secondary) !important;
   position: relative;
+  display: inline-flex;
+  align-items: center;
+  white-space: nowrap;
   margin: 0 2px;
-  padding: 0.5rem 0.85rem !important;
-  border-radius: 999px;
+  padding: 0.4rem 0.65rem !important;
+  border-radius: 8px;
   transition:
     color var(--haku-transition),
     background-color var(--haku-transition),
@@ -265,7 +334,7 @@ body {
 }
 
 .upload-zone {
-  border: 2px dashed var(--haku-border-accent);
+  border: 2px dashed rgba(148, 163, 184, 0.32);
   border-radius: var(--haku-radius-lg);
   background: var(--haku-bg-2);
   padding: 40px 24px;
@@ -277,14 +346,17 @@ body {
 
 .upload-zone:hover,
 .upload-zone.drag-over {
-  border-color: var(--haku-accent);
-  background: rgba(102, 126, 234, 0.07);
+  border-color: rgba(101, 210, 131, 0.72);
+  background: rgba(101, 210, 131, 0.06);
 }
 
 .upload-zone .upload-icon {
-  font-size: 2rem;
-  margin-bottom: 8px;
-  opacity: 0.6;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--haku-text-secondary);
+  margin-bottom: 10px;
+  opacity: 0.75;
 }
 
 .upload-zone .upload-label {
@@ -307,7 +379,7 @@ body {
   color: #e5e7eb !important;
   font-weight: 600;
   letter-spacing: 0.03em;
-  border-bottom: 2px solid rgba(99, 102, 241, 0.4) !important;
+  border-bottom: 2px solid rgba(101, 210, 131, 0.35) !important;
   border-top: none !important;
   white-space: nowrap;
 }
@@ -329,7 +401,7 @@ body {
 }
 
 .haku-table tbody tr:hover {
-  background: rgba(99, 102, 241, 0.15);
+  background: rgba(101, 210, 131, 0.08);
 }
 
 .haku-table td,
@@ -338,7 +410,7 @@ body {
 }
 
 .table-row-hover:hover {
-  background: rgba(99, 102, 241, 0.12);
+  background: rgba(101, 210, 131, 0.08);
   border-radius: 3px;
 }
 

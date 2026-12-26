@@ -6,14 +6,20 @@ import { DATA_ROOT, simDataApiUrl, useSimData } from './data';
 import { rate, useStrategyColors, type FindTeams } from './components';
 import StyleTrioSynergy from './StyleTrioSynergy';
 import { UmaUsageRows } from './UmaUsageView';
-import type { UmaUsage } from './umaUsage';
+import { allTeamUmaUsage, bubbleUsagePairs, umaBreakdownPlayerCounts, type UmaUsage } from './umaUsage';
 import type { Contexts, Summary } from './types';
 import '../MultiRacePage/components/WinDistributionCharts/CharacterAnalysis.css';
 
 export default function Character({ data, usage, selectedKey, onPair, onTeams }: { data: Summary; usage?: UmaUsage; selectedKey: string | null; onPair: (key: string) => void; onTeams: FindTeams }) {
     const strategyColors = useStrategyColors();
+    const breakdownUsage = useMemo(() => (usage ? allTeamUmaUsage(usage) : undefined), [usage]);
     const [minPop, setMinPop] = useState(.03);
-    const selected = data.pairs.find(p => p.key === selectedKey) ?? [...data.pairs].sort((a, b) => b.pop - a.pop)[0];
+    const breakdownRows = useMemo(() => [...data.pairs].sort((a, b) => b.pop - a.pop), [data.pairs]);
+    const selected = useMemo(
+        () => data.pairs.find(p => p.key === selectedKey) ?? breakdownRows[0],
+        [data.pairs, selectedKey, breakdownRows],
+    );
+    const playerCounts = useMemo(() => umaBreakdownPlayerCounts(data.pairs, usage), [data.pairs, usage]);
     const contextFile = selected.key.replace(':', '-');
     const context = useSimData<Contexts>(
         simDataApiUrl(`/api/simdata/snapshots/${encodeURIComponent(data.snapshotId)}/characters/${contextFile}`),
@@ -21,7 +27,7 @@ export default function Character({ data, usage, selectedKey, onPair, onTeams }:
         `${DATA_ROOT}/${data.snapshotId}/characters/${contextFile}.json`,
     );
     const bubblePoints = useMemo((): BubblePlotPoint[] => {
-        return data.pairs
+        return bubbleUsagePairs(data.pairs, usage)
             .map(p => ({
                 key: `${p.chara}_${p.card}_${p.style}`,
                 label: p.name,
@@ -35,8 +41,7 @@ export default function Character({ data, usage, selectedKey, onPair, onTeams }:
                 players: p.owners,
                 teamWinRate: rate(p, 'team'),
             }));
-    }, [data]);
-    const breakdownRows = useMemo(() => [...data.pairs].sort((a, b) => b.pop - a.pop), [data.pairs]);
+    }, [data, usage]);
     const rawWinsSlices = useMemo<PieSlice[]>(() => breakdownRows.map(pair => ({
         value: pair.individualWins,
         percentage: pair.winShare * 100,
@@ -66,19 +71,19 @@ export default function Character({ data, usage, selectedKey, onPair, onTeams }:
                 strategyColors={strategyColors}
                 includeZeroWinEntries
                 useBayesianWinRate={false}
-                playerCountDescription={usage ? "Players whose best active team contains this Uma in this style." : undefined}
+                playerCountDescription="Unique players with at least one team using this uma in this style."
                 populationLabel="Players"
                 shareLabel="Players"
-                playerCounts={Object.fromEntries(data.pairs.map(pair => [`${pair.chara}_${pair.card}_${pair.style}`, pair.owners]))}
-                umaUsagePreview={usage && <UmaUsageRows usage={usage} data={data} strategyColors={strategyColors} onTeams={onTeams} limit={6} />}
-                umaUsageView={usage && <UmaUsageRows usage={usage} data={data} strategyColors={strategyColors} onTeams={onTeams} />}
+                playerCounts={playerCounts}
+                umaUsagePreview={breakdownUsage && <UmaUsageRows usage={breakdownUsage} data={data} strategyColors={strategyColors} onTeams={onTeams} limit={6} />}
+                umaUsageView={breakdownUsage && <UmaUsageRows usage={breakdownUsage} data={data} strategyColors={strategyColors} onTeams={onTeams} />}
                 onSelectCharacter={key => {
                     const [, card, style] = key.split('_').map(Number);
                     const pair = data.pairs.find(candidate => candidate.card === card && candidate.style === style);
                     if (pair) onTeams([{ card: pair.card, chara: pair.chara, style: pair.style }, {}, {}]);
                 }}
             />
-            <BubblePlotPanel points={bubblePoints} strategyColors={strategyColors} minPopPct={(minPop * 100) as 0 | 1 | 3} onMinPopPctChange={value => setMinPop(value / 100)} populationLabel={usage ? "Best-team field share" : "simulated corpus share"} stylePopulationLabel="Style share"
+            <BubblePlotPanel points={bubblePoints} strategyColors={strategyColors} minPopPct={(minPop * 100) as 0 | 1 | 3} onMinPopPctChange={value => setMinPop(value / 100)} populationLabel={usage?.allTeamCounts ? "all-team usage share" : usage ? "popularity in each player's strongest team" : "population share"} stylePopulationLabel="Style share"
                 onSelectPoint={point => onTeams([{ card: point.cardId, chara: point.charaId, style: point.strategyId }, {}, {}])} />
         </div>
         <StyleTrioSynergy bestTeamPlayerCounts={Boolean(usage)} pairs={data.pairs} selected={selected} rows={usage ? context.data?.rows.map(row => ({ ...row, owners: usage.contexts?.[`${selected.key}/${row.key}`] ?? 0 })) : context.data?.rows}

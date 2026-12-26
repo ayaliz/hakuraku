@@ -15,7 +15,7 @@ const InfoTooltip: React.FC<InfoTooltipProps> = ({
     tip,
     className = "sa-info-icon",
     placement = "top",
-    label = "Info",
+    label = "i",
     ariaLabel = "More information",
 }) => (
     <OverlayTrigger

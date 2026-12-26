@@ -1,4 +1,29 @@
 import GameDataLoader from "../../../data/GameDataLoader";
+import { getDistanceCategory } from "../../../data/RaceConditions";
+import {
+    adjustStat,
+    computeGroundPowerBonus,
+    DISTANCE_PROFICIENCY_MODIFIER,
+    GUTS_TERM_BASE,
+    GUTS_TERM_EXPONENT,
+    GUTS_TERM_SCALE,
+    LAST_SPURT_BASE_RATIO,
+    LAST_SPURT_MULTIPLIER,
+    MOOD_MODIFIER,
+    OONIGE_COEFFS,
+    SPEED_TERM_COEFF,
+    SPEED_TERM_SCALE,
+    STRATEGY_PHASE_COEFFS,
+    STRATEGY_PROFICIENCY_MODIFIER,
+    TRACK_STAT_MODIFIER_BASE,
+    TRACK_STAT_MODIFIER_HIGH,
+    TRACK_STAT_MODIFIER_LOW,
+    TRACK_STAT_MODIFIER_MID,
+    TRACK_STAT_THRESHOLD_HIGH,
+    TRACK_STAT_THRESHOLD_LOW,
+    TRACK_STAT_THRESHOLD_MID,
+} from "../../../data/racePhysics";
+export { adjustStat, computeGroundPowerBonus, getDistanceCategory, STRATEGY_PROFICIENCY_MODIFIER };
 import { sectionWitSpeedAddend } from './sectionWitSpeed';
 import { RaceSimulateHorseResultData_RunningStyle } from "../../../data/race_data_pb";
 import {
@@ -47,94 +72,10 @@ type TargetSpeedResult = {
     base: number;
 };
 
-// Coefficients
-const STRATEGY_PHASE_COEFFS: Record<number, number[]> = {
-    // [Early, Mid, Late]
-    [RaceSimulateHorseResultData_RunningStyle.NIGE]: [1.0, 0.98, 0.962],
-    [RaceSimulateHorseResultData_RunningStyle.SENKO]: [0.978, 0.991, 0.975],
-    [RaceSimulateHorseResultData_RunningStyle.SASHI]: [0.938, 0.998, 0.994],
-    [RaceSimulateHorseResultData_RunningStyle.OIKOMI]: [0.931, 1.0, 1.0],
-};
-const OONIGE_COEFFS = [1.063, 0.962, 0.95];
-
-const DISTANCE_PROFICIENCY_MODIFIER: Record<number, number> = {
-    8: 1.05, // S
-    7: 1.0,  // A
-    6: 0.9,  // B
-    5: 0.8,  // C
-    4: 0.6,  // D
-    3: 0.4,  // E
-    2: 0.2,  // F
-    1: 0.1,  // G
-};
-
-export const STRATEGY_PROFICIENCY_MODIFIER: Record<number, number> = {
-    8: 1.1,  // S
-    7: 1.0,  // A
-    6: 0.85, // B
-    5: 0.75, // C
-    4: 0.6,  // D
-    3: 0.4,  // E
-    2: 0.2,  // F
-    1: 0.1,  // G
-};
-
-const MOOD_MODIFIER: Record<number, number> = {
-    5: 1.04, // Great
-    4: 1.02, // Good
-    3: 1.0,  // Normal
-    2: 0.98, // Bad
-    1: 0.96, // Awful
-};
-
-// Stat cap: above this, excess is halved before mood modifier
-const STAT_CAP = 1200;
-
-// Track stat threshold modifiers
-const TRACK_STAT_THRESHOLD_HIGH = 900;
-const TRACK_STAT_MODIFIER_HIGH = 1.2;
-const TRACK_STAT_THRESHOLD_MID = 600;
-const TRACK_STAT_MODIFIER_MID = 1.15;
-const TRACK_STAT_THRESHOLD_LOW = 300;
-const TRACK_STAT_MODIFIER_LOW = 1.1;
-const TRACK_STAT_MODIFIER_BASE = 1.05;
-
-// Speed term in base target speed: Math.sqrt(SPEED_TERM_COEFF * adjustedSpeed) * distMod * SPEED_TERM_SCALE
-const SPEED_TERM_COEFF = 500;
-const SPEED_TERM_SCALE = 0.002;
-
-// Last spurt guts term: Math.pow(GUTS_TERM_BASE * guts, GUTS_TERM_EXPONENT) * GUTS_TERM_SCALE
-const GUTS_TERM_BASE = 450;
-const GUTS_TERM_EXPONENT = 0.597;
-const GUTS_TERM_SCALE = 0.0001;
-
-// Last spurt speed formula: (lateBase + LAST_SPURT_BASE_RATIO * baseSpeed) * LAST_SPURT_MULTIPLIER + speedTerm + gutsTerm
-const LAST_SPURT_MULTIPLIER = 1.05;
-const LAST_SPURT_BASE_RATIO = 0.01;
-
 // Wisdom target speed variance
 const WISDOM_VARIANCE_DIVISOR = 5500;
 const WISDOM_LOG_SCALE = 0.1;
 const WISDOM_MIN_PCT_OFFSET = 0.65;
-
-
-export function computeGroundPowerBonus(surface: number, condition: number): number {
-    if (surface === 2) { // Dirt
-        return condition === 2 ? -50 : -100; // 稍重 → -50, all others → -100
-    } else if (surface === 1) { // Turf
-        return condition === 1 ? 0 : -50; // 良 → 0, all others → -50
-    }
-    return 0;
-}
-
-export function adjustStat(stat: number, mood: number, bonus: number = 0): number {
-    let val = stat;
-    if (val > STAT_CAP) {
-        val = STAT_CAP + (val - STAT_CAP) / 2;
-    }
-    const moodMod = MOOD_MODIFIER[mood] || 1.0;
-    return val * moodMod + bonus;
-}
 
 export function calculateSectionBaseSpeedWitRoll(params: {
     courseDistance: number;
@@ -182,12 +123,7 @@ function getTrackStatThresholdModifier(courseId: number, stats: { speed: number,
     return totalMod / count;
 }
 
-export function getDistanceCategory(distance: number): number {
-    if (distance <= 1400) return 1;
-    if (distance <= 1800) return 2;
-    if (distance <= 2400) return 3;
-    return 4;
-}
+
 
 
 export function calculateTargetSpeed(params: SpeedCalculationParams): TargetSpeedResult {

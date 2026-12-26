@@ -38,7 +38,7 @@ export type SerializedSkillWinBreakdownRow = {
     isTotal: boolean;
     variantId: number | null;
     cohort?: "variant" | "activatedAny" | "activatedNeither" | "notLearned";
-    observationUnit?: "entries";
+    observationUnit?: "entries" | "umas";
     cellsByStrategy: Record<string, SerializedSkillWinBreakdownCell | null>;
     total: SerializedSkillWinBreakdownCell | null;
 };

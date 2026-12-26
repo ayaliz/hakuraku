@@ -113,7 +113,8 @@
 .ca-usage-name { background: none; border: 0; padding: 0; text-align: left; cursor: pointer; }
 .ca-usage-name:hover { text-decoration: underline; }
 .ca-usage-track { display: flex; overflow: hidden; height: 20px; }
-.ca-usage-segment { border: 0; padding: 0; min-width: 0; height: 100%; cursor: pointer; font-size: 11px; font-weight: 600; line-height: 20px; overflow: hidden; white-space: nowrap; }
+.ca-usage-segment { display: inline-flex; align-items: center; justify-content: center; container-type: inline-size; border: 0; padding: 0; min-width: 0; height: 100%; cursor: pointer; font-size: 11px; font-weight: 600; line-height: 1; overflow: hidden; white-space: nowrap; }
+@container (max-width: 36px) { .ca-usage-segment > span { display: none; } }
 .ca-usage-segment:hover { filter: brightness(1.2); }
 .ca-usage-segment:focus-visible { outline: 2px solid #fff; outline-offset: -2px; }
 
@@ -175,90 +176,6 @@
 .ca-sort-toggle--modal {
     margin-right: 8px;
 }
-
-/* Builds panel: entity select wrapper */
-.ca-builds-select {
-    margin-bottom: 10px;
-    display: flex;
-    align-items: center;
-    gap: 10px;
-}
-
-/* View Decks button */
-.ca-decks-btn {
-    display: flex;
-    align-items: center;
-    gap: 6px;
-    padding: 5px 10px;
-    background: #2d3748;
-    border: 1px solid #4a5568;
-    border-radius: 6px;
-    color: #e2e8f0;
-    font-size: 13px;
-    cursor: pointer;
-    white-space: nowrap;
-}
-.ca-decks-btn:hover { background: #3a4a5c; border-color: #718096; }
-.ca-decks-btn-icon { width: 20px; height: 20px; object-fit: contain; }
-
-/* Decks modal */
-.ca-decks-modal { width: 760px; }
-.ca-decks-modal .cdt-content { padding: 12px 20px; }
-
-/* Cards modal */
-.ca-cards-modal { width: 760px; }
-.ca-cards-modal .cdt-content { padding: 12px 20px; }
-
-/* Deck bullet-chart row */
-.deck-row { display: flex; align-items: flex-start; gap: 12px; }
-.deck-cards-grid {
-    display: grid;
-    grid-template-columns: repeat(3, 48px);
-    grid-template-rows: repeat(2, 48px);
-    gap: 4px;
-    flex-shrink: 0;
-}
-.deck-card-icon {
-    width: 48px;
-    height: 48px;
-    object-fit: cover;
-    border-radius: 4px;
-    background: #1a202c;
-}
-.deck-bars { flex: 1; min-width: 0; }
-
-/* Race bonus overview table */
-.rb-table {
-    width: 100%;
-    border-collapse: separate;
-    border-spacing: 0;
-    font-size: 0.875rem;
-    color: #e5e7eb;
-}
-.rb-th {
-    padding: 8px 12px;
-    text-align: left;
-    font-size: 0.75rem;
-    font-weight: 600;
-    text-transform: uppercase;
-    letter-spacing: 0.04em;
-    color: #9ca3af;
-    border-bottom: 2px solid rgba(99, 102, 241, 0.3);
-    white-space: nowrap;
-}
-.rb-th--r { text-align: right; }
-.rb-th--bars { text-align: left; min-width: 260px; }
-.rb-row:nth-child(odd) { background: rgba(30, 35, 44, 0.5); }
-.rb-row:nth-child(even) { background: rgba(40, 45, 55, 0.5); }
-.rb-td {
-    padding: 6px 12px;
-    border-bottom: 1px solid rgba(255, 255, 255, 0.04);
-    vertical-align: middle;
-    white-space: nowrap;
-}
-.rb-td--bonus { font-weight: 700; color: #fbbf24; font-variant-numeric: tabular-nums; }
-.rb-td--r { text-align: right; font-variant-numeric: tabular-nums; }
-.rb-td--bars { min-width: 260px; }
 
 /* Pair Synergy section layout */
 .syn-section {
@@ -445,11 +362,26 @@
 .bp-pop-filter-btn.active { background: rgba(66,153,225,0.2); color: #90cdf4; }
 
 .bp-style-legend {
+    container-type: inline-size;
     display: flex;
     flex-wrap: wrap;
     align-items: center;
     gap: 8px;
     margin-bottom: 10px;
+}
+
+.bp-style-chip-short {
+    display: none;
+}
+
+@container (max-width: 620px) {
+    .bp-style-chip-full {
+        display: none;
+    }
+
+    .bp-style-chip-short {
+        display: inline;
+    }
 }
 
 .bp-style-legend-label {

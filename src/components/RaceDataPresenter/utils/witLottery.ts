@@ -5,6 +5,12 @@ import { filterCharaSkills } from "../../../data/RaceDataUtils";
 import { getPassiveStatModifiers, getRushedChanceModifier } from "../../RaceReplay/utils/SkillDataUtils";
 import { STRATEGY_PROFICIENCY_MODIFIER } from "../../RaceReplay/utils/speedCalculations";
 import { CAREER_RACE_STAT_BONUS } from "../../RaceReplay/utils/raceConstants";
+import {
+    BYPASS_UNIQUE_SKILL_IDS,
+    computeEffectiveWisdom,
+    isBaseUniqueSkillId,
+    ownedUniqueSkillId,
+} from "../../../data/skillUtils";
 
 // skill_data.activate_lot, read live off the generated master.mdb data (UMDatabaseWrapper.skills) rather
 // than a hand-maintained static table — see umdb/data.proto's Skill.activate_lot and
@@ -16,7 +22,7 @@ const MSEED = 161803398;
 const MAX_BASE_SCAN = 2500;
 export const RACE_SECTION_COUNT = 24;
 const BYPASS_RETRIGGER_WINDOW_S = 0.5;
-const BYPASS_UNIQUE_IDS = new Set([110071, 910071]);
+const BYPASS_UNIQUE_IDS = BYPASS_UNIQUE_SKILL_IDS;
 
 function buildStartDelayAbility(rawModifier: number): number {
     return Math.fround(rawModifier / 10000 - 1);
@@ -135,31 +141,16 @@ function toSignedInt32(seed: number): number {
     return truncated > 2147483647 ? truncated - 4294967296 : truncated;
 }
 
-function uniqueSkillIdForOutfit(cardId: number): number | undefined {
-    const text = String(cardId);
-    if (text.length < 4) return undefined;
-    const charaPart = Number(text.slice(1, -2));
-    const outfitVersion = Number(text.slice(-2));
-    if (!Number.isFinite(charaPart) || !Number.isFinite(outfitVersion)) return undefined;
-    return 100000 + 10000 * (outfitVersion - 1) + charaPart * 10 + 1;
-}
-
-function isCharacterUnique(skillId: number): boolean {
-    return /^1\d{5}$/.test(String(skillId));
-}
-
 function normalizeEquippedSkillId(skillId: number, trainedChara: TrainedCharaData): number {
-    const ownedUniqueId = uniqueSkillIdForOutfit(Number(trainedChara.cardId));
-    if (ownedUniqueId !== undefined && skillId !== ownedUniqueId && isCharacterUnique(skillId)) {
+    const ownedUniqueId = ownedUniqueSkillId(Number(trainedChara.cardId));
+    if (ownedUniqueId >= 0 && skillId !== ownedUniqueId && isBaseUniqueSkillId(skillId) && skillId >= 100_000) {
         return Number(`9${String(skillId).slice(1)}`);
     }
     return skillId;
 }
 
 function buildWisdom(rawWit: number, motivation: number): number {
-    const overcapAdjusted = rawWit <= 1200 ? rawWit : 1200 + (rawWit - 1200) / 2;
-    const mood = Number.isFinite(motivation) ? motivation - 3 : 0;
-    return Math.min(2000, Math.max(1, overcapAdjusted * (1 + 0.02 * mood)));
+    return computeEffectiveWisdom(rawWit, motivation);
 }
 
 function perThresholdOf(wisdom: number): number {

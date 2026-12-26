@@ -518,6 +518,32 @@
 
 .clip-maker-input-fps {
     width: auto;
+    padding-right: 2rem;
+}
+
+.clip-maker .btn-primary {
+    background: #2c6745;
+    border-color: #5d9c76;
+    color: #f0fff5;
+    font-weight: 600;
+}
+
+.clip-maker .btn-primary:hover:not(:disabled) {
+    background: #367b54;
+    border-color: #6db58a;
+}
+
+.rr-toggle-all-btn,
+.char-vis-toggle-all {
+    background: #2c3645 !important;
+    border-color: #4f627a !important;
+    color: #eef4fc !important;
+}
+
+.rr-toggle-all-btn:hover,
+.char-vis-toggle-all:hover {
+    background: #374457 !important;
+    border-color: #6c83a0 !important;
 }
 
 /* InfoHover popover */

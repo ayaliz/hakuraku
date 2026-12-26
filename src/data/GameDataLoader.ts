@@ -24,8 +24,19 @@ class GameDataLoaderClass {
             if (!response.ok) {
                 throw new Error(`Failed to fetch data/gamedata.bin.gz (${response.status} ${response.statusText})`);
             }
-            const buffer = await response.arrayBuffer();
-            const inflated = pako.inflate(new Uint8Array(buffer), { to: "string" });
+            let inflated: string;
+            if (typeof DecompressionStream !== "undefined" && response.body) {
+                const fallback = response.clone();
+                try {
+                    inflated = await new Response(response.body.pipeThrough(new DecompressionStream("gzip"))).text();
+                } catch {
+                    const buffer = await fallback.arrayBuffer();
+                    inflated = pako.inflate(new Uint8Array(buffer), { to: "string" });
+                }
+            } else {
+                const buffer = await response.arrayBuffer();
+                inflated = pako.inflate(new Uint8Array(buffer), { to: "string" });
+            }
             this.data = JSON.parse(inflated);
             this.skillNameFallbacksById = null;
         } finally {

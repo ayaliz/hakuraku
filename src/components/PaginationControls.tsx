@@ -121,7 +121,7 @@ export default function PaginationControls({
             </div>
             {showSummary && (
                 <div className="pagination-controls-summary">
-                    Showing {startItem.toLocaleString()}-{endItem.toLocaleString()} of {totalItems.toLocaleString()}
+                    Showing {startItem.toLocaleString('en-US')}-{endItem.toLocaleString('en-US')} of {totalItems.toLocaleString('en-US')}
                 </div>
             )}
         </div>

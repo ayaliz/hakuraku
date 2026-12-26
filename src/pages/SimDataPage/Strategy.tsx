@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import '../MultiRacePage/components/WinDistributionCharts/CharacterAnalysis.css';
 import { CompositionSection } from '../MultiRacePage/components/WinDistributionCharts/CompositionSection';
 import { SaturationPanel } from '../MultiRacePage/components/WinDistributionCharts/SaturationPanel';
 import { StyleBreakdownPanel } from '../MultiRacePage/components/WinDistributionCharts/StyleBreakdownPanel';
@@ -38,6 +39,7 @@ export default function Strategy({ data, onTeams }: { data: Summary; onTeams: Fi
                 cardId: pair.card,
                 charaId: pair.chara,
                 charaName: pair.name,
+                outfit: pair.outfit,
                 wins: pair.individualWins,
                 appearances: pair.runnerExposures,
                 players: pair.evaluatedOwners,
@@ -96,7 +98,7 @@ export default function Strategy({ data, onTeams }: { data: Summary; onTeams: Fi
                 useAdjustedRates={false}
                 showPlayers
                 playerCountLabel="Evaluated players"
-                playerCountDescription="Distinct players with a team evaluated in this snapshot containing this Uma in this style, including benched teams. Each player counts once; one player may have several matching teams."
+                playerCountDescription="Unique players with at least one team using this uma in this style."
             />
         </div>
         <StyleTeamCompositionPanel
@@ -106,7 +108,7 @@ export default function Strategy({ data, onTeams }: { data: Summary; onTeams: Fi
             playerCounts={Object.fromEntries(data.archetypes.map(row => [row.key, row.owners]))}
             expandToAllOverperformers
             headerControls={<div className="bp-pop-filter-toggle" role="group" aria-label="Minimum player share">
-                <span className="bp-pop-filter-label" title={data.playerUsage ? "Share of players whose best active team uses this archetype." : "Share of distinct simulated players with at least one team using this archetype. Each player counts once per archetype."}>Player share:</span>
+                <span className="bp-pop-filter-label" title={data.playerUsage ? "Share of players whose best active team uses this archetype." : "Share of players with at least one team of this archetype."}>Player share:</span>
                 {[0.005, 0.01, 0.02, 0.05, 0].map(share => <button type="button" key={share}
                     className={`bp-pop-filter-btn${minimumPlayerShare === share ? ' active' : ''}`}
                     aria-pressed={minimumPlayerShare === share}

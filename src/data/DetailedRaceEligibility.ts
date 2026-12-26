@@ -1,4 +1,5 @@
 import { deserializeGlobalFromBase64 } from "./RaceDataParser";
+import { normalizeSeasonValue } from "../utils/season";
 
 export const CURRENT_CM_DETAILED_RACE_COURSE_ID = 10808;
 export const NEXT_CM_DETAILED_RACE_COURSE_ID = 10506;
@@ -18,7 +19,7 @@ export const DETAILED_RACE_CONFIGURATIONS: readonly DetailedRaceConfiguration[] 
 ];
 
 export const DETAILED_RACE_INELIGIBLE_MESSAGE =
-    "Detailed simulation requires a room match, Champions Meeting, or practice race with its course, original seed, conditions, and runner data.";
+    "Detailed simulation requires a room match, Champions Meeting, or practice race with its course, original seed, conditions, and uma data.";
 
 export const GLOBAL_RACE_REPLAY_REQUIRED_MESSAGE =
     "Resimulation is only supported for replays that can be parsed in the Global format.";
@@ -268,7 +269,10 @@ export function hasDetailedRaceCaptureConditions(capture: unknown): boolean {
 export function getDetailedRaceCaptureConfiguration(capture: unknown): Omit<DetailedRaceConfiguration, "courseId"> | null {
     const record = asRecord(capture);
     if (!record) return null;
-    const season = readEnumInteger(firstValue(record, ["season", "Season", "<Season>k__BackingField"]), {
+    const seasonValue = firstValue(record, ["season", "Season", "<Season>k__BackingField"]);
+    const season = readEnumInteger(normalizeSeasonValue(
+        typeof seasonValue === "string" || typeof seasonValue === "number" ? seasonValue : undefined,
+    ), {
         spring: 1,
         summer: 2,
         fall: 3,
@@ -353,7 +357,7 @@ export function normalizeDetailedRaceCaptureForSimulation(capture: unknown): unk
         const distanceIndex = distanceType !== null && distanceType >= 1 && distanceType <= 4 ? distanceType - 1
             : courseId === NEXT_CM_DETAILED_RACE_COURSE_ID ? 3
                 : courseId === CURRENT_CM_DETAILED_RACE_COURSE_ID ? 2 : null;
-        if (distanceIndex === null) throw new Error("Normalized simulator inputs require their course's distance type.");
+        if (distanceIndex === null) throw new Error("Missing course distance type for this race.");
         normalized.course_id = courseId;
         normalized.ground_condition = configuration.groundCondition;
         normalized.race_horse_data_array = record.horses.map(value => {

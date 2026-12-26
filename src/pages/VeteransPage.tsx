@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import "./VeteransPage/VeteransPage.css";
-import { Alert, Button, Container, Form, InputGroup } from "react-bootstrap";
+import { Alert, Button, Container, Form, InputGroup, Spinner } from "react-bootstrap";
+import ShareLinkBox from "../components/ShareLinkBox";
 import { useAuth } from "../auth/AuthContext";
 import type { AccountHorseActVerificationStatusResponse, AccountVeteranSnapshotSummary } from "../auth/authShared";
 import { Veteran, BaseFilter, BluesFilter, AptitudeFilter, UniquesFilter, RacesFilter, SkillsFilter, SortOption, SortDirection, getFilterStats, getFilterStarOptions } from "./VeteransPage/types";
@@ -116,27 +117,33 @@ export default function VeteransPage() {
     const [sortDirection, setSortDirection] = useState<SortDirection>("desc");
     const [nameSearch, setNameSearch] = useState("");
     const [affinityCharaId, setAffinityCharaId] = useState<number | null>(null);
+    const [initialLoading, setInitialLoading] = useState(() => Boolean(getKvKeyFromUrl() || shouldLoadAccountVeterans()));
+    const [shareFallbackUrl, setShareFallbackUrl] = useState<string | null>(null);
 
     useEffect(() => {
         const kvKey = getKvKeyFromUrl();
         if (kvKey) {
+            setInitialLoading(true);
             fetchVeteransFromWorker(kvKey)
                 .then(v => {
                     setVeterans(v);
                     setAccountVeteranMeta(null);
                 })
-                .catch(err => setError(`Failed to load shared roster: ${err.message}`));
+                .catch(err => setError(`Failed to load shared roster: ${err.message}`))
+                .finally(() => setInitialLoading(false));
             return;
         }
 
         if (shouldLoadAccountVeterans()) {
+            setInitialLoading(true);
             fetchAccountVeterans()
                 .then(({ viewerId, veteranCount, updatedAt, veterans: loadedVeterans }) => {
                     setVeterans(loadedVeterans);
                     setAccountVeteranMeta({ viewerId, veteranCount, updatedAt });
                     setError("");
                 })
-                .catch(err => setError(`Failed to load your veteran roster: ${err.message}`));
+                .catch(err => setError(`Failed to load your veteran roster: ${err.message}`))
+                .finally(() => setInitialLoading(false));
         }
     }, []);
 
@@ -165,9 +172,7 @@ export default function VeteransPage() {
         };
     }, [authenticated, user]);
 
-    const handleFileChange: React.ChangeEventHandler<HTMLInputElement> = e => {
-        const file = e.target.files?.[0];
-        if (!file) return;
+    const loadVeteranFile = (file: File) => {
         if (!/\.json$/i.test(file.name)) {
             setError("Please choose a .json file.");
             return;
@@ -179,12 +184,20 @@ export default function VeteransPage() {
                 const parsed = JSON.parse(String(reader.result ?? ""));
                 if (!Array.isArray(parsed)) throw new Error("Not an array");
                 setVeterans(parsed);
+                setAccountVeteranMeta(null);
+                setShareFallbackUrl(null);
                 setError("");
             } catch (err) {
                 setError(`Failed to parse JSON: ${err}`);
             }
         };
         reader.readAsText(file);
+    };
+
+    const handleFileChange: React.ChangeEventHandler<HTMLInputElement> = e => {
+        const file = e.target.files?.[0];
+        if (!file) return;
+        loadVeteranFile(file);
         e.target.value = "";
     };
 
@@ -192,21 +205,27 @@ export default function VeteransPage() {
         if (!veterans.length) return;
         const body = buildShareBody(veterans);
         const hash = body.length + ":" + [...body].reduce((h, c) => (Math.imul(31, h) + c.charCodeAt(0)) | 0, 0).toString(36);
+        const copyOrShow = async (url: string) => {
+            try {
+                await navigator.clipboard.writeText(url);
+                setShareFallbackUrl(null);
+                setSuccessMessage("Share link copied to clipboard!");
+                setTimeout(() => setSuccessMessage(""), 3000);
+            } catch {
+                setShareFallbackUrl(url);
+            }
+        };
         const cachedUrl = shareCache[hash];
         if (cachedUrl) {
-            await navigator.clipboard.writeText(cachedUrl);
-            setSuccessMessage("Share link copied to clipboard!");
-            setTimeout(() => setSuccessMessage(""), 3000);
+            await copyOrShow(cachedUrl);
             return;
         }
         setSharing(true);
         try {
             const url = await uploadVeteransToWorker(body);
-            await navigator.clipboard.writeText(url);
             setSharing(false);
-            setSuccessMessage("Share link copied to clipboard!");
             setShareCache(prev => ({ ...prev, [hash]: url }));
-            setTimeout(() => setSuccessMessage(""), 3000);
+            await copyOrShow(url);
         } catch (err: any) {
             setSharing(false);
             setError(`Export failed: ${err.message}`);
@@ -253,6 +272,7 @@ export default function VeteransPage() {
         setUniquesFilters([]);
         setRacesFilters([]);
         setSkillsFilters([]);
+        setNameSearch("");
         setActiveSort("date");
         setSortDirection("desc");
     };
@@ -324,12 +344,40 @@ export default function VeteransPage() {
                 </Alert>
             )}
 
-            {!veterans.length && !error && !renderError && (
+            {shareFallbackUrl && (
+                <div className="mb-3">
+                    <ShareLinkBox shareUrl={shareFallbackUrl} />
+                </div>
+            )}
+
+            {initialLoading && !veterans.length && !error && !renderError && (
+                <div className="d-flex justify-content-center align-items-center gap-2 py-5 text-secondary">
+                    <Spinner animation="border" size="sm" />
+                    <span>Loading veterans...</span>
+                </div>
+            )}
+
+            {!initialLoading && !veterans.length && !error && !renderError && (
                 <>
-                    <div className="upload-zone" onClick={() => fileInputRef.current?.click()}>
-                        <div className="upload-icon">Upload</div>
-                        <div className="upload-label">No veterans loaded</div>
-                        <div className="upload-sublabel">Upload a JSON file or share link to get started</div>
+                    <div
+                        className="upload-zone"
+                        onClick={() => fileInputRef.current?.click()}
+                        onDragOver={e => { e.preventDefault(); e.stopPropagation(); }}
+                        onDrop={e => {
+                            e.preventDefault();
+                            e.stopPropagation();
+                            const file = e.dataTransfer.files?.[0];
+                            if (file) loadVeteranFile(file);
+                        }}
+                    >
+                        <div className="upload-icon" aria-hidden="true">
+                            <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
+                                <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+                                <polyline points="17 8 12 3 7 8" />
+                                <line x1="12" y1="3" x2="12" y2="15" />
+                            </svg>
+                        </div>
+                        <div className="upload-label">Drop a veteran JSON file here, or click to browse</div>
                     </div>
                     {showOpenMyVeterans ? (
                         <div className="d-flex justify-content-center mb-3">
@@ -339,7 +387,7 @@ export default function VeteransPage() {
                         </div>
                     ) : null}
                     <Alert variant="info" className="vet-upload-alert">
-                        This page supports both veteran data extracted via the hachimi plugin on the <a href="https://github.com/ayaliz/horseACT#installation" target="_blank" rel="noreferrer">horseACT setup guide</a>, as well as the standalone umaextractor on <a href="https://github.com/xancia/UmaExtractor/releases/latest" target="_blank" rel="noreferrer">https://github.com/xancia/UmaExtractor/releases/latest</a>.
+                        Supports veteran JSON from the hachimi plugin (see the <a href="https://github.com/ayaliz/horseACT#installation" target="_blank" rel="noreferrer">horseACT setup guide</a>) or <a href="https://github.com/xancia/UmaExtractor/releases/latest" target="_blank" rel="noreferrer">UmaExtractor</a>.
                     </Alert>
                 </>
             )}
@@ -348,16 +396,19 @@ export default function VeteransPage() {
                 <>
                     {accountVeteranMeta ? (
                         <Alert variant="info">
-                            Loaded your stored veteran roster for viewer ID {accountVeteranMeta.viewerId}. Snapshot contains {accountVeteranMeta.veteranCount} veterans and was last updated on {new Date(accountVeteranMeta.updatedAt).toLocaleString()}.
+                            Loaded {accountVeteranMeta.veteranCount} veterans for viewer ID {accountVeteranMeta.viewerId} (updated {new Date(accountVeteranMeta.updatedAt).toLocaleString()}).
                         </Alert>
                     ) : null}
-                    {showOpenMyVeterans ? (
-                        <div className="d-flex justify-content-end mb-3">
-                            <Button variant="outline-info" href="/veterans?mine=1">
+                    <div className="d-flex justify-content-end gap-2 mb-3">
+                        <Button variant="outline-secondary" size="sm" onClick={() => fileInputRef.current?.click()}>
+                            Upload new file
+                        </Button>
+                        {showOpenMyVeterans ? (
+                            <Button variant="outline-info" size="sm" href="/veterans?mine=1">
                                 Open my veterans
                             </Button>
-                        </div>
-                    ) : null}
+                        ) : null}
+                    </div>
                     <div className="vet-top-layout">
                         <div className="vet-top-left">
                             <section className="vet-panel-card vet-panel-card--filters">
@@ -454,19 +505,25 @@ export default function VeteransPage() {
                         </div>
                     </div>
 
-                    <div className="vet-grid">
-                        {displayVeterans.map((veteran, index) => (
-                            <VeteranCard
-                                key={`${veteran.card_id}-${index}`}
-                                veteran={veteran}
-                                config={FILTER_CONFIG}
-                                affinityCharaId={affinityCharaId}
-                                legacyParent1={affinityParent1}
-                                legacyParent2={affinityParent2}
-                                onSelectForSlot={handleSelectForSlot}
-                            />
-                        ))}
-                    </div>
+                    {displayVeterans.length === 0 ? (
+                        <Alert variant="secondary" className="text-center mt-3">
+                            No veterans match your current filters.
+                        </Alert>
+                    ) : (
+                        <div className="vet-grid">
+                            {displayVeterans.map((veteran, index) => (
+                                <VeteranCard
+                                    key={`${veteran.card_id}-${index}`}
+                                    veteran={veteran}
+                                    config={FILTER_CONFIG}
+                                    affinityCharaId={affinityCharaId}
+                                    legacyParent1={affinityParent1}
+                                    legacyParent2={affinityParent2}
+                                    onSelectForSlot={handleSelectForSlot}
+                                />
+                            ))}
+                        </div>
+                    )}
                 </>
             )}
         </Container>

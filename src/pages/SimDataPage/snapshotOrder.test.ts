@@ -41,3 +41,12 @@ test('uses the newest snapshot within the newest CM', () => {
     ]);
     assert.equal(ordered[0].snapshotId, 'cm20-2026-09-19');
 });
+
+
+test('CM24 becomes the default while the CM23 final remains available', () => {
+    const final23=snapshot('cm23','cm23-2026-12-23','2026-12-23');
+    const first24=snapshot('cm24','cm24-2026-12-24','2026-12-24');
+    const ordered=newestSimDataSnapshots([final23,first24]);
+    assert.equal(ordered[0],first24);assert.equal(ordered[1],final23);
+    assert.equal(newestCmBadgeLabel(ordered),'CM24 updated!');
+});

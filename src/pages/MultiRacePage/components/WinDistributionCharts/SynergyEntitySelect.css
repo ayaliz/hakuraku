@@ -60,7 +60,8 @@
 .syn-select-option-name,
 .syn-select-option-strategy { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .syn-select-strategy { font-size: 12px; }
-.syn-select-arrow { color: #a0aec0; }
+.syn-select-arrow { display: inline-flex; align-items: center; color: #a0aec0; transition: transform 0.15s ease; }
+.syn-select-arrow.is-open { transform: rotate(180deg); }
 .syn-select-dropdown {
     position: absolute;
     top: calc(100% + 4px);

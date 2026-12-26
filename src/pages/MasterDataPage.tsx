@@ -44,7 +44,22 @@ interface DiffData {
     tables: Record<string, TableDiff>;
 }
 
-function SqlBrowserTab() {
+function DiffChevron({ open }: { open: boolean }) {
+    return (
+        <svg
+            className={`mdb-diff-chevron${open ? ' mdb-diff-chevron--open' : ''}`}
+            width="12"
+            height="12"
+            viewBox="0 0 12 12"
+            fill="none"
+            aria-hidden="true"
+        >
+            <path d="M4 2.5L7.5 6L4 9.5" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
+        </svg>
+    );
+}
+
+function SqlBrowserTab({ active }: { active: boolean }) {
     const location = useLocation();
     const params = new URLSearchParams(location.search);
     const queryParam = params.get('q') ?? '';
@@ -112,11 +127,24 @@ function SqlBrowserTab() {
         }
     };
 
+    const loadStartedRef = useRef(false);
+
     useEffect(() => {
-        if (queryParam) loadDatabase(queryParam);
-        else if (cachedDb) populateTables(cachedDb);
+        if (!active && !queryParam) return;
+        if (cachedDb) {
+            populateTables(cachedDb);
+            setDbLoaded(true);
+            if (queryParam && !loadStartedRef.current) {
+                loadStartedRef.current = true;
+                executeQuery(cachedDb, queryParam);
+            }
+            return;
+        }
+        if (loadStartedRef.current) return;
+        loadStartedRef.current = true;
+        void loadDatabase(queryParam || undefined);
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, []);
+    }, [active]);
 
     const populateTables = (db: Database) => {
         const res = db.exec("SELECT name FROM sqlite_master WHERE type='table' ORDER BY name;");
@@ -206,14 +234,20 @@ function SqlBrowserTab() {
 
     return (
         <div className="mt-3">
-            {!dbLoaded && (
-                <div className="mb-3">
-                    <Button variant="primary" onClick={() => loadDatabase()} disabled={loading}>
-                        {loading ? <><Spinner animation="border" size="sm" /> Loading...</> : 'Load Database'}
-                    </Button>
+            {!dbLoaded && loading && (
+                <div className="mdb-loading-state">
+                    <Spinner animation="border" size="sm" />
+                    <span>Loading master database...</span>
                 </div>
             )}
-            {error && <Alert variant="danger">{error}</Alert>}
+            {error && (
+                <Alert variant="danger" className="d-flex align-items-center justify-content-between gap-3 flex-wrap">
+                    <span>{error}</span>
+                    <Button size="sm" className="mdb-btn-secondary" onClick={() => { loadStartedRef.current = true; void loadDatabase(queryParam || undefined); }}>
+                        Retry
+                    </Button>
+                </Alert>
+            )}
 
             {dbLoaded && (
                 <Row>
@@ -242,39 +276,40 @@ function SqlBrowserTab() {
                         }
                     </Col>
                     <Col md={9}>
-                        <CodeMirror
-                            value={sql}
-                            onChange={(value) => setSql(value)}
-                            extensions={[sqlLang({ dialect: SQLite, schema: sqlSchema })]}
-                            theme={oneDark}
-                            basicSetup={{ lineNumbers: false, foldGutter: false }}
-                            className="mdb-editor"
-                        />
-                        <Button variant="success" onClick={runQuery} disabled={!sql.trim()}>
-                            Run Query
-                        </Button>
-                        {' '}
-                        <Button variant="secondary" onClick={copyShareLink} disabled={!sql.trim()}>
-                            {copied ? 'Copied!' : 'Share'}
-                        </Button>
-                        {' '}
-                        <Dropdown as={ButtonGroup}>
-                            <Dropdown.Toggle variant="secondary" disabled={!results || results.length === 0}>
-                                Export
-                            </Dropdown.Toggle>
-                            <Dropdown.Menu>
-                                <Dropdown.Item onClick={() => exportData('csv')}>CSV</Dropdown.Item>
-                                <Dropdown.Item onClick={() => exportData('json')}>JSON</Dropdown.Item>
-                            </Dropdown.Menu>
-                        </Dropdown>
-                        {' '}
-                        <input
-                            type="text"
-                            className="form-control d-inline-block ms-1 mdb-filter-input"
-                            placeholder="Filter rows..."
-                            value={filterText}
-                            onChange={(e) => setFilterText(e.target.value)}
-                        />
+                        <div onKeyDown={(e) => { if ((e.ctrlKey || e.metaKey) && e.key === 'Enter' && sql.trim()) { e.preventDefault(); runQuery(); } }}>
+                            <CodeMirror
+                                value={sql}
+                                onChange={(value) => setSql(value)}
+                                extensions={[sqlLang({ dialect: SQLite, schema: sqlSchema })]}
+                                theme={oneDark}
+                                basicSetup={{ lineNumbers: false, foldGutter: false }}
+                                className="mdb-editor"
+                            />
+                        </div>
+                        <div className="mdb-query-toolbar">
+                            <Button className="mdb-btn-primary" onClick={runQuery} disabled={!sql.trim()} title="Ctrl+Enter / Cmd+Enter">
+                                Run Query
+                            </Button>
+                            <Button className="mdb-btn-secondary" onClick={copyShareLink} disabled={!sql.trim()}>
+                                {copied ? 'Copied!' : 'Share'}
+                            </Button>
+                            <Dropdown as={ButtonGroup}>
+                                <Dropdown.Toggle className="mdb-btn-secondary" disabled={!results || results.length === 0}>
+                                    Export
+                                </Dropdown.Toggle>
+                                <Dropdown.Menu>
+                                    <Dropdown.Item onClick={() => exportData('csv')}>CSV</Dropdown.Item>
+                                    <Dropdown.Item onClick={() => exportData('json')}>JSON</Dropdown.Item>
+                                </Dropdown.Menu>
+                            </Dropdown>
+                            <input
+                                type="text"
+                                className="form-control mdb-filter-input"
+                                placeholder="Filter rows..."
+                                value={filterText}
+                                onChange={(e) => setFilterText(e.target.value)}
+                            />
+                        </div>
                         {queryError && <Alert variant="danger" className="mt-2">{queryError}</Alert>}
                         {results !== null && results.length === 0 && (
                             <Alert variant="info" className="mt-2">Query returned no results.</Alert>
@@ -437,27 +472,26 @@ function VersionHistoryTab() {
         <div className="mt-3">
             {versions.map((v) => (
                 <div key={v.hash} className="mb-2 p-2 mdb-version-entry">
-                    <div className="d-flex align-items-center justify-content-between">
-                        <div>
+                    <div className="d-flex align-items-center justify-content-between gap-2 flex-wrap">
+                        <div className="d-flex align-items-center gap-2 flex-wrap">
                             <code className="mdb-version-hash">{v.short_hash}</code>
-                            {' '}
-                            <span className="text-muted">{v.date}</span>
+                            <span className="mdb-version-date">{v.date}</span>
                             {v.summary && (
-                                <span className="ms-2">
-                                    <span className="badge text-bg-success ms-1">+{v.summary.added}</span>
-                                    <span className="badge text-bg-danger ms-1">-{v.summary.removed}</span>
-                                    <span className="badge text-bg-warning ms-1">~{v.summary.modified}</span>
-                                    <span className="badge text-bg-secondary ms-1">{v.summary.tables_changed} tables</span>
+                                <span className="mdb-badge-group">
+                                    <span className="mdb-badge mdb-badge--added">+{v.summary.added.toLocaleString('en-US')}</span>
+                                    <span className="mdb-badge mdb-badge--removed">-{v.summary.removed.toLocaleString('en-US')}</span>
+                                    <span className="mdb-badge mdb-badge--modified">~{v.summary.modified.toLocaleString('en-US')}</span>
+                                    <span className="mdb-badge mdb-badge--neutral">{v.summary.tables_changed.toLocaleString('en-US')} tables</span>
                                 </span>
                             )}
                             {!v.previous_hash && (
-                                <span className="badge text-bg-info ms-2">Initial version</span>
+                                <span className="mdb-badge mdb-badge--info">Initial version</span>
                             )}
                         </div>
                         {v.summary && (
                             <Button
-                                variant="outline-light"
                                 size="sm"
+                                className="mdb-btn-secondary"
                                 onClick={() => loadDiff(v.short_hash)}
                             >
                                 {selectedDiff === v.short_hash ? 'Hide diff' : 'View diff'}
@@ -519,8 +553,8 @@ function DiffViewer({ diff, collapsedTables, onToggleTable, onSetCollapsedTables
         <div>
             <div className="mdb-diff-toolbar">
                 <Button
-                    variant="outline-light"
                     size="sm"
+                    className="mdb-btn-secondary"
                     onClick={() => onSetCollapsedTables(allCollapsed ? new Set() : new Set(tableNames))}
                 >
                     {allCollapsed ? 'Expand all' : 'Collapse all'}
@@ -535,30 +569,31 @@ function DiffViewer({ diff, collapsedTables, onToggleTable, onSetCollapsedTables
                 return (
                     <div
                         key={tableName}
-                        className="mb-2"
-                        style={{ border: scrollToTable === tableName ? '1px solid #888' : '1px solid #555', borderRadius: 4 }}
+                        className={`mb-2 mdb-diff-card${scrollToTable === tableName ? ' mdb-diff-card--highlight' : ''}`}
                         ref={el => { if (el) tableRefs.current.set(tableName, el); else tableRefs.current.delete(tableName); }}
                     >
                         <div
-                            className="p-2 d-flex align-items-center justify-content-between mdb-diff-header"
+                            className="p-2 d-flex align-items-center justify-content-between gap-2 mdb-diff-header"
                             onClick={() => onToggleTable(tableName)}
                         >
-                            <span className="d-flex align-items-center gap-2">
+                            <span className="d-flex align-items-center gap-2 mdb-diff-title">
                                 <strong>{tableName}</strong>
                                 <span
                                     role="button"
                                     onClick={(e) => handleLinkTable(e, tableName)}
                                     title="Copy link to this table"
-                                    style={{ opacity: copiedTable === tableName ? 1 : 0.4, fontSize: '0.75rem', userSelect: 'none', color: copiedTable === tableName ? '#69db7c' : undefined }}
+                                    className={`mdb-diff-anchor${copiedTable === tableName ? ' is-copied' : ''}`}
                                 >
                                     {copiedTable === tableName ? '✓' : '#'}
                                 </span>
                             </span>
-                            <span>
-                                {addedCount > 0 && <span className="badge text-bg-success ms-1">+{addedCount}</span>}
-                                {removedCount > 0 && <span className="badge text-bg-danger ms-1">-{removedCount}</span>}
-                                {modifiedCount > 0 && <span className="badge text-bg-warning ms-1">~{modifiedCount}</span>}
-                                <span className="ms-2">{collapsed ? '▶' : '▼'}</span>
+                            <span className="d-inline-flex align-items-center gap-2 flex-shrink-0">
+                                <span className="mdb-badge-group">
+                                    {addedCount > 0 && <span className="mdb-badge mdb-badge--added">+{addedCount.toLocaleString('en-US')}</span>}
+                                    {removedCount > 0 && <span className="mdb-badge mdb-badge--removed">-{removedCount.toLocaleString('en-US')}</span>}
+                                    {modifiedCount > 0 && <span className="mdb-badge mdb-badge--modified">~{modifiedCount.toLocaleString('en-US')}</span>}
+                                </span>
+                                <DiffChevron open={!collapsed} />
                             </span>
                         </div>
                         {!collapsed && (
@@ -573,19 +608,19 @@ function DiffViewer({ diff, collapsedTables, onToggleTable, onSetCollapsedTables
                                     <tbody>
                                         {td.added.map((row, i) => (
                                             <tr key={`add-${i}`} className="mdb-diff-row--added">
-                                                <td><span className="badge text-bg-success">added</span></td>
+                                                <td><span className="mdb-badge mdb-badge--added">added</span></td>
                                                 {row.map((cell, ci) => <td key={ci}>{cell === null ? <em>NULL</em> : String(cell)}</td>)}
                                             </tr>
                                         ))}
                                         {td.removed.map((row, i) => (
                                             <tr key={`rem-${i}`} className="mdb-diff-row--removed">
-                                                <td><span className="badge text-bg-danger">removed</span></td>
+                                                <td><span className="mdb-badge mdb-badge--removed">removed</span></td>
                                                 {row.map((cell, ci) => <td key={ci}>{cell === null ? <em>NULL</em> : String(cell)}</td>)}
                                             </tr>
                                         ))}
                                         {td.modified.map((mod, i) => (
                                             <tr key={`mod-${i}`} className="mdb-diff-row--modified">
-                                                <td><span className="badge text-bg-warning">~</span></td>
+                                                <td><span className="mdb-badge mdb-badge--modified">~</span></td>
                                                 {mod.before.map((beforeCell, ci) => {
                                                     const afterCell = mod.after[ci];
                                                     const changed = beforeCell !== afterCell;
@@ -615,11 +650,18 @@ function DiffViewer({ diff, collapsedTables, onToggleTable, onSetCollapsedTables
 export default function MasterDataPage() {
     const location = useLocation();
     const defaultTab = new URLSearchParams(location.search).has('diff') ? 'history' : 'browser';
+    const [activeTab, setActiveTab] = useState<string>(defaultTab);
     return (
         <Container className="mt-4">
-            <Tabs defaultActiveKey={defaultTab} id="masterdata-tabs" className="masterdata-tabs" transition={false}>
+            <Tabs
+                activeKey={activeTab}
+                onSelect={(k) => { if (k) setActiveTab(k); }}
+                id="masterdata-tabs"
+                className="masterdata-tabs"
+                transition={false}
+            >
                 <Tab eventKey="browser" title="Table Browser">
-                    <SqlBrowserTab />
+                    <SqlBrowserTab active={activeTab === 'browser'} />
                 </Tab>
                 <Tab eventKey="history" title="Version History">
                     <VersionHistoryTab />

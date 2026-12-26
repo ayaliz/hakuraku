@@ -36,6 +36,22 @@ test("keeps malformed conditions, unsupported modes, and excessive runner counts
     assert.equal(isDetailedRacePayloadEligible({capture,courseId:10903,isCareer:true}),false);
 });
 
+test("recognizes Cherry Blossom as Spring for legacy eligibility and simulator conditions", () => {
+    for (const season of ["CherryBlossom", "cherry_blossom", "Cherry Blossom", 5, "5"]) {
+        const capture = {
+            raceType: "RoomMatch", randomSeed: 1147140342,
+            raceCourseSet: { id: 10504 }, season, weather: "Sunny", groundCondition: "Good",
+            simDataBase64: "replay", raceHorse: Array.from({ length: 9 }, () => ({ teamId: 0 })),
+        };
+        assert.equal(isDetailedRaceEligible(10504, capture.raceHorse, capture), true);
+        assert.equal(isDetailedRacePayloadEligible({ capture, courseId: 10504 }), true);
+        const normalized = normalizeDetailedRaceCaptureForSimulation(capture) as typeof capture;
+        assert.equal(normalized.season, 1);
+        assert.equal(capture.season, season);
+        assert.deepEqual(normalizeDetailedRaceCaptureForSimulation(normalized), normalized);
+    }
+});
+
 test("preserves captured grade, time, and dirt metadata rather than using CM defaults", () => {
     const capture = {random_seed:42,season:1,weather:4,ground_condition:4,
         raceMaster:{grade:300,isDirtgrade:1},raceInstanceMaster:{id:509201,time:3}};

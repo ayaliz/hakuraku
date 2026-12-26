@@ -1,4 +1,4 @@
-import UMDatabaseWrapper from "../../../../data/UMDatabaseWrapper";
+import { isGuaranteedSkillActivation } from "../../../../data/skillUtils";
 import type { SkillDoubleProcStats } from "../../types";
 
 export type LocalDoubleProcSummary = {
@@ -33,9 +33,5 @@ export function matchesRepresentativeSkillGroup(candidateSkillId: number, repres
 }
 
 export function isGuaranteedSkill(skillId: number): boolean {
-    if (skillId >= 100000 && skillId < 200000) return true;
-    const data = UMDatabaseWrapper.skills[skillId];
-    return !!data?.conditionGroups?.some(group =>
-        group.effects?.some(effect => [1, 2, 3, 4, 5].includes(effect.type))
-    );
+    return isGuaranteedSkillActivation(skillId);
 }

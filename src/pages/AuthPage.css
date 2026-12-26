@@ -9,6 +9,11 @@
     gap: 20px;
 }
 
+.auth-grid--single {
+    grid-template-columns: minmax(0, 480px);
+    justify-content: center;
+}
+
 .auth-panel {
     background: rgba(17, 24, 39, 0.78);
     border: 1px solid rgba(148, 163, 184, 0.18);
@@ -46,8 +51,72 @@
 }
 
 .auth-form-toggle button.is-active {
-    background: rgba(59, 130, 246, 0.22);
-    color: #e0f2fe;
+    background: rgba(101, 210, 131, 0.16);
+    color: #a8e6b8;
+}
+
+.auth-panel .btn-primary {
+    background-color: #2c6745;
+    border-color: #468a62;
+    color: #f8fafc;
+    font-weight: 600;
+}
+
+.auth-panel .btn-primary:hover,
+.auth-panel .btn-primary:focus-visible {
+    background-color: #367b54;
+    border-color: #5d9c76;
+    color: #ffffff;
+}
+
+.auth-panel .btn-primary:active {
+    background-color: #26593b;
+    border-color: #468a62;
+    color: #ffffff;
+}
+
+.auth-panel .btn-primary:disabled {
+    background-color: #244a35;
+    border-color: #346046;
+    color: rgba(248, 250, 252, 0.65);
+}
+
+.auth-form-actions {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px 16px;
+    flex-wrap: wrap;
+}
+
+.auth-secondary-links {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    flex-wrap: wrap;
+}
+
+.auth-text-link {
+    padding: 0;
+    border: 0;
+    background: transparent;
+    color: #94a3b8;
+    font-size: 0.875rem;
+    font-weight: 500;
+    text-decoration: none;
+}
+
+.auth-text-link:hover,
+.auth-text-link:focus-visible {
+    color: #e2e8f0;
+    text-decoration: underline;
+    box-shadow: none;
+}
+
+.auth-text-link:disabled {
+    color: #64748b;
+    opacity: 0.55;
+    text-decoration: none;
 }
 
 .auth-help-list {

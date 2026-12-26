@@ -133,14 +133,6 @@ const StrategyPaletteControls: React.FC<StrategyPaletteControlsProps> = ({
             </svg>
         </button>
         </div>
-        <div className="strategy-palette-legend" aria-label="Running style color legend">
-            {strategyOrder.map((style) => (
-                <span className="strategy-palette-legend-item" key={style}>
-                    <i aria-hidden="true" style={{ background: strategyColors[style] }} />
-                    {strategyNames[style]}
-                </span>
-            ))}
-        </div>
     </div>
     <Modal show={settingsOpen} onHide={() => setSettingsOpen(false)} centered className="strategy-color-modal" aria-labelledby={titleId}>
         <Modal.Header closeButton closeVariant="white"><Modal.Title id={titleId}>Running style colors</Modal.Title></Modal.Header>

@@ -35,27 +35,45 @@
 .haku-nav-link-with-badge {
     display: inline-flex;
     align-items: center;
-    gap: 8px;
-    flex-wrap: wrap;
+    gap: 6px;
+    flex-wrap: nowrap;
 }
 
 .haku-nav-badge {
     display: inline-flex;
     align-items: center;
-    padding: 2px 8px;
+    padding: 2px 7px;
     border-radius: 999px;
     background: rgba(101, 210, 131, 0.16);
     border: 1px solid rgba(168, 230, 184, 0.55);
     color: #a8e6b8;
-    font-size: 0.72rem;
+    font-size: 0.7rem;
     font-weight: 700;
     line-height: 1.2;
     letter-spacing: 0.01em;
     text-transform: none;
+    white-space: nowrap;
+}
+
+@media (min-width: 992px) and (max-width: 1199.98px) {
+    .haku-nav-badge {
+        display: none;
+    }
+}
+
+.haku-app-shell {
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+}
+
+.haku-main {
+    flex: 1 0 auto;
+    padding-bottom: 32px;
 }
 
 .haku-footer {
-    margin-top: 32px;
+    margin-top: auto;
     padding: 18px 0 28px;
     border-top: 1px solid rgba(127, 149, 189, 0.18);
 }

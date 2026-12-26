@@ -28,7 +28,7 @@ function readEdit(value: unknown): LobbyRunnerEdit {
         || value.skills.some((skill: unknown) => !Array.isArray(skill) || skill.length !== 2 || !integer(skill[0], 1, 2147483647) || skill[1] !== 1 || isBaseUniqueSkillId(skill[0]))
         || new Set(value.skills.map((skill: number[]) => Math.floor(skill[0] / 10))).size !== value.skills.length
         || ['fanCount', 'singleModeWinCount'].some(field => value[field] !== undefined && !integer(value[field], 0, 2147483647))) {
-        throw new Error('This Uma file contains an invalid or unsupported build.');
+        throw new Error('This uma file contains an invalid or unsupported build.');
     }
     return {
         cardId: value.cardId, stats: [...value.stats] as LobbyRunnerEdit['stats'],
@@ -51,10 +51,10 @@ export function lobbyUmaFilename(name: string, edit: LobbyRunnerEdit): string {
 
 export function readLobbyUmaFile(json: unknown, meta: CourseMeta): UmaFile | null {
     if (!isRecord(json) || typeof json.schema !== 'string' || !json.schema.startsWith('hakuraku-lobby-uma/')) return null;
-    if (json.schema !== 'hakuraku-lobby-uma/v1') throw new Error('This Uma export version is not supported.');
+    if (json.schema !== 'hakuraku-lobby-uma/v1') throw new Error('This uma export version is not supported.');
     const scope = courseScope(meta);
     if (!isRecord(json.course) || json.course.distance !== scope.distance || json.course.surface !== scope.surface) {
-        throw new Error(`This Uma file was exported for ${json.course?.surface ?? 'another surface'} / ${json.course?.distance ?? 'another distance'}. Select a matching dataset to import its saved aptitudes.`);
+        throw new Error(`This uma file was exported for ${json.course?.surface ?? 'another surface'} / ${json.course?.distance ?? 'another distance'}. Select a matching dataset to import its saved aptitudes.`);
     }
     return createLobbyUmaFile(readEdit(json.uma), meta, integer(json.rankScore, 0, 2147483647) ? json.rankScore : 0);
 }

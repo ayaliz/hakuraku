@@ -1,4 +1,3 @@
-import type { UmaUsage } from './umaUsage';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { readSimDataResponse, SNAPSHOT_CHECK_EVENT, SNAPSHOT_UPDATE_MESSAGE } from './snapshotRefresh';
 import UMDatabaseWrapper from '../../data/UMDatabaseWrapper';
@@ -8,22 +7,41 @@ import type { GroupSkillDetailPayload } from '../../features/umalogs/model/skill
 import { DATA_ROOT, simDataApiUrl, useSimData } from './data';
 import { Loading } from './components';
 import type { Snapshot } from './types';
-import { adaptDetail, adaptOverview, styles, type Overview, type Detail } from './capturedSkillAdapter';
+import { adaptDetail, adaptOverview, applySkillDetailTiming, styles, type Overview, type Detail } from './capturedSkillAdapter';
+
 const emptyActivations = new Map();
+const emptyDetails = new Map<number, GroupSkillDetailPayload>();
+const detailCache = new Map<string, GroupSkillDetailPayload>();
 const strategyStats = styles.map(s => ({ strategy: s.id, strategyName: s.name, totalRaces: NaN, wins: NaN, top3Finishes: NaN, avgFinishPosition: NaN, winningCharacters: [], saturation: [] }));
-export default function CapturedSkillPreview({ snapshot, usage }: { snapshot: Snapshot; usage?: UmaUsage }) {
+
+export default function CapturedSkillPreview({ snapshot }: { snapshot: Snapshot }) {
     const base = `/api/simdata/snapshots/${encodeURIComponent(snapshot.snapshotId)}/skills`;
-    const result = useSimData<Overview>(simDataApiUrl(`${base}/overview`), snapshot.snapshotId, `${DATA_ROOT}/${snapshot.snapshotId}/skills/overview.json.gz`);
-    return result.data ? <SkillData usage={usage} key={snapshot.snapshotId} data={result.data} base={base} snapshotId={snapshot.snapshotId} /> : <Loading error={result.error} retry={result.retry} />;
+    const result = useSimData<Overview>(simDataApiUrl(`${base}/overview?counts=builds-v2`), snapshot.snapshotId, `${DATA_ROOT}/${snapshot.snapshotId}/skills/overview.json.gz`);
+    return result.data ? <SkillData key={snapshot.snapshotId} data={result.data} base={base} snapshotId={snapshot.snapshotId} /> : <Loading error={result.error} retry={result.retry} />;
 }
-function SkillData({ data, base, snapshotId, usage }: { usage?: UmaUsage; data: Overview; base: string; snapshotId: string }) {
-    const [details, setDetails] = useState(new Map<number, GroupSkillDetailPayload>());
+
+function SkillData({ data, base, snapshotId }: { data: Overview; base: string; snapshotId: string }) {
+    const [details, setDetails] = useState<Map<number, GroupSkillDetailPayload>>(() => {
+        const initial = new Map<number, GroupSkillDetailPayload>();
+        const prefix = `${snapshotId}:`;
+        for (const [key, value] of detailCache.entries()) {
+            if (key.startsWith(prefix)) initial.set(Number(key.slice(prefix.length)), value);
+        }
+        return initial;
+    });
     const [loading, setLoading] = useState(new Set<number>());
     const [errors, setErrors] = useState(new Map<number, string>());
     const requests = useRef(new Map<number, AbortController>());
-    const attempted = useRef(new Set<number>());
+    const attempted = useRef(new Set<number>(details.keys()));
     useEffect(() => () => { requests.current.forEach(c => c.abort()); }, []);
+
     const load = useCallback((id: number) => {
+        const cacheKey = `${snapshotId}:${id}`;
+        const cached = detailCache.get(cacheKey);
+        if (cached) {
+            setDetails(previous => previous.has(id) ? previous : new Map(previous).set(id, cached));
+            return;
+        }
         if (attempted.current.has(id)) return;
         attempted.current.add(id);
         const controller = new AbortController(); requests.current.set(id, controller);
@@ -41,7 +59,8 @@ function SkillData({ data, base, snapshotId, usage }: { usage?: UmaUsage; data: 
                 }
                 throw error;
             }
-            const detail = adaptDetail(payload as Detail, data, id, id => UMDatabaseWrapper.skillNameWithEnglishFallback(id));
+            const detail = adaptDetail(payload as Detail, data, id, sid => UMDatabaseWrapper.skillNameWithEnglishFallback(sid));
+            detailCache.set(cacheKey, detail);
             if (!controller.signal.aborted) setDetails(previous => new Map(previous).set(id, detail));
         })().catch(error => {
             if (!controller.signal.aborted) setErrors(previous => new Map(previous).set(id, String(error.message ?? error)));
@@ -50,18 +69,20 @@ function SkillData({ data, base, snapshotId, usage }: { usage?: UmaUsage; data: 
             if (!controller.signal.aborted) setLoading(previous => { const next = new Set(previous); next.delete(id); return next; });
         });
     }, [base, data, snapshotId]);
-    const adapted = useMemo(() => {
-        const result = adaptOverview(data, details, id => UMDatabaseWrapper.skillNameWithEnglishFallback(id));
-        if (usage) for (const [id, count] of result.players) {
-            const rows = (usage.skills ?? []).filter(row => row.id === id);
-            count.all = rows.find(row => row.style === 0)?.players ?? 0;
-            count.byStrategy = Object.fromEntries(rows.filter(row => row.style !== 0).map(row => [row.style, row.players]));
-        }
-        return result;
-    }, [data, details, usage]);
+
+    const baseAdapted = useMemo(
+        () => adaptOverview(data, emptyDetails, id => UMDatabaseWrapper.skillNameWithEnglishFallback(id)),
+        [data],
+    );
+
+    const skillStats = useMemo(
+        () => applySkillDetailTiming(baseAdapted.stats, details, data.courseDistance),
+        [baseAdapted.stats, details, data.courseDistance],
+    );
+
     return <section className="skill-analysis-section">
         <h4 className="section-heading">Skill Analysis</h4>
         {[...errors].map(([id, message]) => <p key={id} className="text-warning">{message} <button className="btn btn-sm btn-secondary" onClick={() => { attempted.current.delete(id); setErrors(previous => { const next = new Map(previous); next.delete(id); return next; }); load(id); }}>Retry skill details</button></p>)}
-        <SkillAnalysis bestTeamPlayerCounts={Boolean(usage)} skillStats={adapted.stats} skillActivations={emptyActivations} avgRaceDistance={data.courseDistance} characterStats={[]} strategyStats={strategyStats} ownCharas={[]} lazySkillDetails={details} onLoadLazySkillDetail={load} lazySkillDetailLoadingIds={loading} simulationPlayerCounts={adapted.players} showStrategyProcRates enableActivationSortCycle />
+        <SkillAnalysis simulationCountLabel="Umas" skillStats={skillStats} skillActivations={emptyActivations} avgRaceDistance={data.courseDistance} characterStats={[]} strategyStats={strategyStats} ownCharas={[]} lazySkillDetails={details} onLoadLazySkillDetail={load} lazySkillDetailLoadingIds={loading} simulationPlayerCounts={baseAdapted.builds} simulationBuildPopulation={baseAdapted.buildPopulation} showStrategyProcRates enableActivationSortCycle />
     </section>;
 }

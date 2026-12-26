@@ -18,21 +18,10 @@
 }
 
 .race-win-rate-header h2 {
-    display: flex;
-    align-items: center;
-    gap: 8px;
     margin: 0;
     color: rgba(255, 255, 255, 0.92);
     font-size: 0.96rem;
     font-weight: 600;
-}
-
-.race-win-rate-header h2::before {
-    width: 3px;
-    height: 17px;
-    border-radius: 2px;
-    background: #73d9aa;
-    content: "";
 }
 
 .race-win-rate-header > div:first-child {
@@ -134,14 +123,39 @@
 .race-win-rate-runner {
     position: relative;
     display: grid;
-    grid-template-columns: 38px minmax(0, 1fr) auto 42px;
+    grid-template-columns: 38px minmax(0, 1fr) 48px;
+    width: 100%;
     min-height: 58px;
-    padding: 3px 9px 3px 3px;
+    padding: 4px 10px 4px 4px;
     overflow: hidden;
     border: 1px solid rgba(255, 255, 255, 0.075);
     border-radius: 6px;
     background: rgba(255, 255, 255, 0.025);
+    color: inherit;
     font-size: 0.84rem;
+    text-align: left;
+    transition: background-color 0.14s ease, border-color 0.14s ease;
+}
+
+.race-win-rate-runner.is-clickable {
+    cursor: pointer;
+}
+
+.race-win-rate-runner.is-clickable:hover,
+.race-win-rate-runner.is-clickable:focus-visible {
+    background: rgba(255, 255, 255, 0.06);
+    border-color: rgba(115, 217, 170, 0.45);
+    outline: none;
+}
+
+.race-win-rate-runner > strong {
+    text-align: right;
+    font-variant-numeric: tabular-nums;
+}
+
+.race-win-rate-runner > strong.is-zero {
+    color: rgba(255, 255, 255, 0.34);
+    font-weight: 500;
 }
 
 .race-win-rate-portrait {
@@ -342,7 +356,7 @@
 .race-win-rate-history-number { color: rgba(255, 255, 255, 0.55); font-variant-numeric: tabular-nums; }
 .race-win-rate-history-teams {
     display: grid;
-    grid-template-columns: repeat(3, minmax(400px, 1fr));
+    grid-auto-flow: column;
     gap: 6px;
     min-width: 1210px;
 }
@@ -462,9 +476,16 @@
 }
 
 .race-win-rate-modal-stats {
-    gap: 11px;
-    font-size: 0.72rem;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px 14px;
+    font-size: 0.74rem;
     font-weight: 400;
+}
+
+.race-win-rate-placement-histogram strong.is-zero {
+    color: rgba(255, 255, 255, 0.32);
+    font-weight: 500;
 }
 
 .race-win-rate-modal-stats img {
@@ -696,7 +717,7 @@
     .race-win-rate-history-portrait .race-win-rate-portrait { width: 24px; height: 27px; }
     .race-win-rate-history-portraits { justify-content: center; gap: 4px; }
     .race-win-rate-history-row { min-width: 1210px; }
-    .race-win-rate-history-teams { grid-template-columns: repeat(3, minmax(355px, 1fr)); min-width: 1075px; }
+    .race-win-rate-history-teams { min-width: 1075px; }
     .race-win-rate-history-hp { min-width: 79px; font-size: 0.57rem; }
     .race-win-rate-history-hp > span { grid-template-columns: 33px minmax(37px, auto) 7px; gap: 1px; }
     .race-win-rate-hp-detail-grid { grid-template-columns: 1fr; }

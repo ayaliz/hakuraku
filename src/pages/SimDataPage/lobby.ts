@@ -1,4 +1,9 @@
 import type { DetailedRaceSimulationResponse } from '../../data/DetailedRaceSimulation';
+import {
+    isBaseUniqueSkillId,
+    lowerRarityOwnedUniqueSkillId,
+    ownedUniqueSkillId,
+} from '../../data/skillUtils';
 import { hydrateCompactRaceHorseData } from '../../data/TrainedCharaData';
 import { getCourseAptitudeFilters } from '../MultiRacePage/utils';
 import type { Build, Performer, Runner, Style } from './types';
@@ -26,6 +31,7 @@ export type LobbyDraft = {
     runnerEdits: Record<string, LobbyRunnerEdit>;
     customRunners: Record<string, LobbyRunnerEdit>;
     customRunnerOrigins?: Record<string, Runner>;
+    customRunnerTeamOrigins?: Record<string, Performer>;
     customRunnerSourceKinds?: Record<string, 'file' | 'archetype'>;
     customRunnerSourceIds: Record<string, string>;
     customRunnerStyles: Record<string, Style>;
@@ -53,23 +59,7 @@ export function generateLobbySeed(): number {
     return lobbySeedFromUint32(crypto.getRandomValues(new Uint32Array(1))[0]);
 }
 
-export function ownedUniqueSkillId(cardId: number): number {
-    const text = String(cardId);
-    if (text.length < 4 || text[0] !== '1') return -1;
-    const characterId = Number(text.slice(1, -2));
-    const variation = Number(text.slice(-2));
-    return 100_000 + 10_000 * (variation - 1) + characterId * 10 + 1;
-}
-
-export function lowerRarityOwnedUniqueSkillId(cardId: number): number {
-    const text = String(cardId);
-    if (text.length < 4 || text[0] !== '1' || Number(text.slice(-2)) !== 1) return -1;
-    return 10_000 + Number(text.slice(1, -2)) * 10 + 1;
-}
-
-export function isBaseUniqueSkillId(skillId: number): boolean {
-    return (skillId >= 10_000 && skillId < 20_000) || (skillId >= 100_000 && skillId < 200_000);
-}
+export { isBaseUniqueSkillId, lowerRarityOwnedUniqueSkillId, ownedUniqueSkillId };
 
 export function lobbySkillFamilyId(skillId: number): number {
     return Math.floor(skillId / 10);
@@ -143,13 +133,52 @@ export function customLobbyRunnerKey(teamIndex: number, memberIndex: number): st
     return `custom:${teamIndex}:${memberIndex}`;
 }
 
+export function capturedLobbyRunnerKey(teamIndex: number, memberIndex: number): string {
+    return `captured:${teamIndex}:${memberIndex}`;
+}
+
 export type LobbyRunnerPosition = { teamIndex: number; memberIndex: number };
+
+/** Display-only recognition; never restores a captured ID or changes slot state. */
+export function lobbyTeamResultSource(teams: (Performer | null)[], draft: LobbyDraft, teamIndex: number): Performer | null {
+    if (teams[teamIndex]) return teams[teamIndex];
+    const keys = [0, 1, 2].map(memberIndex => customLobbyRunnerKey(teamIndex, memberIndex));
+    if (keys.some(key => !draft.customRunners[key] || !draft.customRunnerSourceIds[key])) return null;
+    const candidates = [
+        draft.customTeamOrigins[teamIndex],
+        ...keys.map(key => draft.customRunnerTeamOrigins?.[key]),
+        ...teams,
+        ...Object.values(draft.customTeamOrigins),
+    ];
+    for (const candidate of new Set(candidates)) {
+        if (!candidate || candidate.members.length !== 3) continue;
+        const remaining = [...candidate.members];
+        const matches = keys.every(key => {
+            const memberIndex = remaining.findIndex(member => member.id === draft.customRunnerSourceIds[key]
+                && !isLobbyRunnerEditChanged(member, draft.customRunners[key]));
+            if (memberIndex < 0) return false;
+            remaining.splice(memberIndex, 1);
+            return true;
+        });
+        if (matches) return candidate;
+    }
+    return null;
+}
 
 export function lobbySimulationTeamIds(
     teams: (Performer | null)[],
     draft: Pick<LobbyDraft, 'customTeamOrigins'>,
 ): (string | null)[] {
-    return teams.map((team, teamIndex) => team?.id ?? draft.customTeamOrigins[teamIndex]?.id ?? null);
+    // Captured slots keep their IDs. Rebuilt copies use full custom overrides
+    // when their source already occupies another slot in the same lobby.
+    const used = new Set(teams.flatMap(team => team ? [team.id] : []));
+    return teams.map((team, teamIndex) => {
+        if (team) return team.id;
+        const originId = draft.customTeamOrigins[teamIndex]?.id;
+        if (!originId || used.has(originId)) return null;
+        used.add(originId);
+        return originId;
+    });
 }
 
 export function rearrangeLobbyRunners(
@@ -158,19 +187,19 @@ export function rearrangeLobbyRunners(
     from: LobbyRunnerPosition,
     to: LobbyRunnerPosition | null,
 ): { teams: (Performer | null)[]; draft: LobbyDraft } | null {
-    type Item = { edit: LobbyRunnerEdit; origin?: Runner; sourceKind?: 'file' | 'archetype'; sourceId?: string; style?: Style; score?: number; gate?: number | null };
+    type Item = { edit: LobbyRunnerEdit; origin?: Runner; teamOrigin?: Performer; sourceKind?: 'file' | 'archetype'; sourceId?: string; style?: Style; score?: number; gate?: number | null };
     const affected = new Set([from.teamIndex, ...(to ? [to.teamIndex] : [])]);
     const grid: (Item | null)[][] = teams.map((team, teamIndex) => [0, 1, 2].map(memberIndex => {
         if (team) {
             const runner = team.members[memberIndex];
-            const originalKey = `${team.id}:${memberIndex}`;
+            const originalKey = capturedLobbyRunnerKey(teamIndex, memberIndex);
             const edit = draft.runnerEdits[originalKey] ?? createLobbyRunnerEdit(runner);
             if (!edit) return null;
-            return { edit, origin: runner, sourceKind: 'archetype', sourceId: runner.id, style: runner.style, score: runner.score, gate: draft.gates[originalKey] };
+            return { edit, origin: runner, teamOrigin: team, sourceKind: 'archetype', sourceId: runner.id, style: runner.style, score: runner.score, gate: draft.gates[originalKey] };
         }
         const key = customLobbyRunnerKey(teamIndex, memberIndex);
         const edit = draft.customRunners[key];
-        return edit ? { edit, origin: draft.customRunnerOrigins?.[key], sourceKind: draft.customRunnerSourceKinds?.[key], sourceId: draft.customRunnerSourceIds[key], style: draft.customRunnerStyles[key], score: draft.customRunnerScores?.[key], gate: draft.gates[key] } : null;
+        return edit ? { edit, origin: draft.customRunnerOrigins?.[key], teamOrigin: draft.customRunnerTeamOrigins?.[key], sourceKind: draft.customRunnerSourceKinds?.[key], sourceId: draft.customRunnerSourceIds[key], style: draft.customRunnerStyles[key], score: draft.customRunnerScores?.[key], gate: draft.gates[key] } : null;
     }));
     if (!grid[from.teamIndex]?.[from.memberIndex]) return null;
     for (const teamIndex of affected) {
@@ -185,6 +214,7 @@ export function rearrangeLobbyRunners(
         runnerEdits: { ...draft.runnerEdits },
         customRunners: { ...draft.customRunners },
         customRunnerOrigins: { ...draft.customRunnerOrigins },
+        customRunnerTeamOrigins: { ...draft.customRunnerTeamOrigins },
         customRunnerSourceKinds: { ...draft.customRunnerSourceKinds },
         customRunnerSourceIds: { ...draft.customRunnerSourceIds },
         customRunnerStyles: { ...draft.customRunnerStyles },
@@ -198,13 +228,14 @@ export function rearrangeLobbyRunners(
             const customKey = customLobbyRunnerKey(teamIndex, memberIndex);
             delete nextDraft.customRunners[customKey];
             delete nextDraft.customRunnerOrigins![customKey];
+            delete nextDraft.customRunnerTeamOrigins![customKey];
             delete nextDraft.customRunnerSourceKinds![customKey];
             delete nextDraft.customRunnerSourceIds[customKey];
             delete nextDraft.customRunnerStyles[customKey];
             delete nextDraft.customRunnerScores[customKey];
             delete nextDraft.gates[customKey];
             if (team) {
-                const originalKey = `${team.id}:${memberIndex}`;
+                const originalKey = capturedLobbyRunnerKey(teamIndex, memberIndex);
                 delete nextDraft.runnerEdits[originalKey];
                 delete nextDraft.gates[originalKey];
             }
@@ -212,6 +243,7 @@ export function rearrangeLobbyRunners(
             if (!item) continue;
             nextDraft.customRunners[customKey] = item.edit;
             if (item.origin) nextDraft.customRunnerOrigins![customKey] = item.origin;
+            if (item.teamOrigin) nextDraft.customRunnerTeamOrigins![customKey] = item.teamOrigin;
             if (item.sourceKind) nextDraft.customRunnerSourceKinds![customKey] = item.sourceKind;
             if (item.sourceId) nextDraft.customRunnerSourceIds[customKey] = item.sourceId;
             if (item.style) nextDraft.customRunnerStyles[customKey] = item.style;
@@ -223,13 +255,15 @@ export function rearrangeLobbyRunners(
     for (const teamIndex of affected) {
         const origin = nextDraft.customTeamOrigins[teamIndex];
         if (!origin || !grid[teamIndex].every((item, memberIndex) => item?.sourceId === origin.members[memberIndex]?.id)) continue;
+        if (nextTeams.some(team => team?.id === origin.id)) continue;
         nextTeams[teamIndex] = origin;
         for (let memberIndex = 0; memberIndex < 3; memberIndex++) {
             const customKey = customLobbyRunnerKey(teamIndex, memberIndex);
-            const originalKey = `${origin.id}:${memberIndex}`;
+            const originalKey = capturedLobbyRunnerKey(teamIndex, memberIndex);
             const item = grid[teamIndex][memberIndex]!;
             delete nextDraft.customRunners[customKey];
             delete nextDraft.customRunnerOrigins![customKey];
+            delete nextDraft.customRunnerTeamOrigins![customKey];
             delete nextDraft.customRunnerSourceKinds![customKey];
             delete nextDraft.customRunnerSourceIds[customKey];
             delete nextDraft.customRunnerStyles[customKey];
@@ -337,6 +371,11 @@ export type SimDataLobbyRace = {
 };
 
 export type SimDataLobbyRaceView = {
+    capture: SimDataLobbyRace['raceInput'] & {
+        randomSeed: number;
+        race_scenario: string;
+        race_course_set?: { id: number; distance_type: number; surface: number };
+    };
     raceHorseInfo: Record<string, unknown>[];
     raceScenario: string;
     detectedCourseId: number;
@@ -418,6 +457,19 @@ export function buildLobbyRaceView(
         ? payload.raceInput.groundCondition + 1
         : payload.raceInput.groundCondition;
     return {
+        // Reruns convert the normalized horses back into course-specific API
+        // aptitudes. Keep this metadata with the original input for both seeds
+        // and batches, including courses outside the legacy CM fallbacks.
+        capture: {
+            ...payload.raceInput,
+            randomSeed: payload.seed,
+            race_scenario: payload.replay.data,
+            ...(courseAptitudeFilters ? { race_course_set: {
+                id: payload.raceInput.courseId,
+                distance_type: courseAptitudeFilters.distance,
+                surface: courseAptitudeFilters.ground,
+            } } : {}),
+        },
         raceHorseInfo,
         raceScenario: payload.replay.data,
         detectedCourseId: payload.raceInput.courseId,
@@ -455,7 +507,7 @@ export function stageLobbyRace(payload: SimDataLobbyRace): string {
         try {
             localStorage.setItem(key, serialized);
         } catch {
-            throw new Error('The generated race could not be passed to RaceData because browser storage is unavailable.');
+            throw new Error('The generated race could not be viewed because browser storage is unavailable.');
         }
     }
     return token;

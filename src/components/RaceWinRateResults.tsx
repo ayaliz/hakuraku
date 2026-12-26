@@ -7,6 +7,7 @@ import {
     hpRateMilestones,
     placementHistogram,
     raceWinRatePercent,
+    raceWinRateTeamGroups,
     survivalHpMargin,
     rawStaminaNeededForMaxHp,
     type RaceWinRateBatch,
@@ -57,13 +58,13 @@ const runnerStatIcons = [
 function statusText(batch: RaceWinRateBatch): string {
     if (batch.status === "queued") {
         return `Queued at position ${batch.queue?.position ?? "…"}${batch.queue?.racesAhead
-            ? ` - ${batch.queue.racesAhead} races ahead`
+            ? ` - ${batch.queue.racesAhead} ${batch.queue.racesAhead === 1 ? "race" : "races"} ahead`
             : ""}`;
     }
-    if (batch.status === "running") return `Running ${batch.completedRaces} of ${batch.totalRaces} races`;
+    if (batch.status === "running") return `Running ${batch.completedRaces} of ${batch.totalRaces} ${batch.totalRaces === 1 ? "race" : "races"}`;
     if (batch.status === "cancel_requested") return "Cancelling after the current race…";
-    if (batch.status === "completed") return `${batch.completedRaces} races completed`;
-    if (batch.status === "cancelled") return `Cancelled after ${batch.completedRaces} races`;
+    if (batch.status === "completed") return `${batch.completedRaces} ${batch.completedRaces === 1 ? "race" : "races"} completed`;
+    if (batch.status === "cancelled") return `Cancelled after ${batch.completedRaces} ${batch.completedRaces === 1 ? "race" : "races"}`;
     return "";
 }
 
@@ -91,7 +92,7 @@ function RunnerStats({ build, className = "" }: { build: RaceWinRateRunnerBuild;
     return <span className={`race-win-rate-runner-stats${className ? ` ${className}` : ""}`}>
         {runnerStatIcons.map(([icon, name], index) => <span key={icon} title={name}>
             <img src={AssetLoader.getStatIcon(icon)} alt={name} />
-            {statValues[index].toLocaleString()}
+            {statValues[index].toLocaleString("en-US")}
         </span>)}
     </span>;
 }
@@ -123,15 +124,15 @@ function HistoryHpMetrics({ race, runnerIndex }: { race: RaceWinRateRace; runner
             </strong>
         </span>}
         {survivalMargin !== null && <span
-            className={survivalMargin > 0 ? "is-positive" : "is-negative"}
-            title={survivalMargin > 0
-                ? `Finished with ${Math.round(Number(finalHp))} HP.`
+            className={survivalMargin >= 0 ? "is-positive" : "is-negative"}
+            title={survivalMargin >= 0
+                ? `Finished with ${Math.round(Number(finalHp ?? survivalMargin))} HP.`
                 : `Needed ${Math.round(Number(deficit ?? Math.abs(survivalMargin)))} more HP to survive.`}
         >
             <span className="race-win-rate-history-hp-label">Survival</span>
             <span>{formatHpMargin(survivalMargin)}</span>
-            <strong aria-label={survivalMargin > 0 ? "Survived" : "Did not survive"}>
-                {survivalMargin > 0 ? "✓" : "×"}
+            <strong aria-label={survivalMargin >= 0 ? "Survived" : "Did not survive"}>
+                {survivalMargin >= 0 ? "✓" : "×"}
             </strong>
         </span>}
     </span>;
@@ -283,7 +284,7 @@ function RunnerDetailsModal({ runner, label, build, races, runnerIndex, onClose 
                         {rank && <img
                             src={rank.icon}
                             alt={rank.name}
-                            title={`${build!.rankScore.toLocaleString()} rank score`}
+                            title={`${build!.rankScore.toLocaleString("en-US")} rank score`}
                         />}
                     </span>
                     {build && <RunnerStats build={build} className="race-win-rate-modal-stats" />}
@@ -300,7 +301,7 @@ function RunnerDetailsModal({ runner, label, build, races, runnerIndex, onClose 
                 <h5 className="race-win-rate-placement-title">Exact placements</h5>
                 <div className="race-win-rate-placement-histogram">
                     {placements.map((count, index) => <div key={index}>
-                        <strong>{countedPlacements ? raceWinRatePercent(count / countedPlacements) : "0%"}</strong>
+                        <strong className={count === 0 ? "is-zero" : undefined}>{countedPlacements ? raceWinRatePercent(count / countedPlacements) : "0%"}</strong>
                         <div><i style={{ height: `${count / maxPlacementCount * 100}%` }} /></div>
                         <span>{placementLabel(index)}</span>
                         <small>{count} {count === 1 ? "race" : "races"}</small>
@@ -368,6 +369,9 @@ export default function RaceWinRateResults({
             setExporting(false);
         }
     };
+    const teamGroups = raceWinRateTeamGroups(batch.results.teams, batch.results.runners);
+    const historyTeamColumns = teamGroups.map(group =>
+        `minmax(${Math.max(1, group.runners.length) * 150}px, ${Math.max(1, group.runners.length)}fr)`).join(" ");
     const outcomeIndex = (runner: RaceWinRateRunner) => Number.isInteger(runner.frameOrder)
         ? runner.frameOrder
         : runner.slot;
@@ -401,14 +405,11 @@ export default function RaceWinRateResults({
             aria-label="Win-rate simulation progress"
         />}
         {batch.results.teams.length > 0 && <div className="race-win-rate-teams">
-            {batch.results.teams.map((team, teamIndex) => ({ team, teamIndex }))
-                .map(({ team, teamIndex }) => {
-                    const runners = batch.results.runners.filter(runner =>
-                        runner.teamIndex === teamIndex || runner.teamId === team.teamId);
+            {teamGroups.map(({ team, teamIndex, runners }) => {
                     return <div className="race-win-rate-team" key={`${team.teamId}-${teamIndex}`}>
                         <div className="race-win-rate-team-summary">
                             <span>{getTeamLabel(team, teamIndex, runners)}</span>
-                            <strong>{raceWinRatePercent(team.winRate)}</strong>
+                            <strong>{(team.winRate * 100).toFixed(1)}%</strong>
                         </div>
                         <div className="race-win-rate-runners">
                             {runners
@@ -417,7 +418,8 @@ export default function RaceWinRateResults({
                                     const label = getRunnerLabel(runner);
                                     const build = getRunnerBuild?.(runner);
                                     const rank = build ? getRankIcon(build.rankScore) : undefined;
-                                    return <div className="race-win-rate-runner" key={runner.slot}>
+                                    const canOpenDetails = SHOW_RUNNER_DETAILS && batch.results.races?.length > 0;
+                                    const content = <>
                                         <RunnerPortrait runner={runner} label={label} />
                                         <span className="race-win-rate-runner-info">
                                             <span className="race-win-rate-runner-name-wrap">
@@ -426,19 +428,21 @@ export default function RaceWinRateResults({
                                                     className="race-win-rate-runner-rank"
                                                     src={rank.icon}
                                                     alt={rank.name}
-                                                    title={`${build!.rankScore.toLocaleString()} rank score`}
+                                                    title={`${build!.rankScore.toLocaleString("en-US")} rank score`}
                                                 />}
                                             </span>
                                             {build && <RunnerStats build={build} />}
                                         </span>
-                                        {SHOW_RUNNER_DETAILS && batch.results.races?.length > 0 && <button
-                                            type="button"
-                                            className="race-win-rate-runner-details"
-                                            onClick={() => setSelectedRunnerSlot(runner.slot)}
-                                            aria-label={`View simulation details for ${label}`}
-                                        >View details</button>}
-                                        <strong>{raceWinRatePercent(runner.winRate)}</strong>
-                                    </div>;
+                                        <strong className={runner.winRate === 0 ? "is-zero" : undefined}>{(runner.winRate * 100).toFixed(1)}%</strong>
+                                    </>;
+                                    return canOpenDetails ? <button
+                                        type="button"
+                                        className="race-win-rate-runner is-clickable"
+                                        key={runner.slot}
+                                        onClick={() => setSelectedRunnerSlot(runner.slot)}
+                                        aria-label={`View simulation details for ${label}`}
+                                        title={`View simulation details for ${label}`}
+                                    >{content}</button> : <div className="race-win-rate-runner" key={runner.slot}>{content}</div>;
                                 })}
                         </div>
                     </div>;
@@ -450,7 +454,7 @@ export default function RaceWinRateResults({
             {exporting ? "Exporting..." : "Export results"}
         </button>
         {onViewRace && <details className="race-win-rate-history">
-            <summary>Race history <span>{batch.results.races.length} races</span></summary>
+            <summary>Race history <span>{batch.results.races.length} {batch.results.races.length === 1 ? "race" : "races"}</span></summary>
             <div className="race-win-rate-history-list">
                 {batch.results.races.map((race, position) => {
                     const order = Array.isArray(race.finishOrder) ? race.finishOrder : [];
@@ -459,11 +463,8 @@ export default function RaceWinRateResults({
                     const placementByOutcomeIndex = new Map(order.slice(0, 3).map((runnerIndex, index) => [runnerIndex, index + 1]));
                     return <div className="race-win-rate-history-row" key={`${race.seed}-${race.index ?? position}`}>
                         <span className="race-win-rate-history-number">#{(race.index ?? position) + 1}</span>
-                        <div className="race-win-rate-history-teams">
-                            {batch.results.teams.map((team, teamIndex) => {
-                                const runners = batch.results.runners
-                                    .filter(runner => runner.teamIndex === teamIndex || runner.teamId === team.teamId)
-                                    .sort((left, right) => left.memberIndex - right.memberIndex);
+                        <div className="race-win-rate-history-teams" style={{ gridTemplateColumns: historyTeamColumns }}>
+                            {teamGroups.map(({ team, teamIndex, runners }) => {
                                 const teamWon = winningRunner?.teamIndex === teamIndex
                                     || (race.winner?.teamId !== undefined && String(race.winner.teamId) === String(team.teamId));
                                 return <div

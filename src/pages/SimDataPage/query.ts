@@ -82,7 +82,7 @@ export function parseQuery(text: string, cards: Record<number, Card>): Requireme
         if (cardId) return { card: cardId, chara: cards[cardId].chara, ...(style ? { style } : {}) };
         let matches = characters.filter(card => normalize(card.name) === key);
         if (!matches.length) matches = characters.filter(card => normalize(card.name).includes(key));
-        if (matches.length !== 1) throw new Error(matches.length ? `Several Umas match “${token}”. Use the full name.` : `No Uma or style matches “${token}”.`);
+        if (matches.length !== 1) throw new Error(matches.length ? `Several umas match “${token}”. Use the full name.` : `No uma or style matches “${token}”.`);
         return { chara: matches[0].chara, ...(style ? { style } : {}) };
     };
     const requirements = tokens.map((original): Requirement => {
@@ -93,7 +93,7 @@ export function parseQuery(text: string, cards: Record<number, Card>): Requireme
             throw new Error('“Any” cannot be combined with alternatives in one team slot.');
         }
         const requirement: Requirement = alternatives.length > 1 ? { anyOf: alternatives } : alternatives[0] ?? {};
-        if (without && !hasRequirement(requirement)) throw new Error('A “Without” filter needs an Uma, outfit, or style.');
+        if (without && !hasRequirement(requirement)) throw new Error('A “Without” filter needs an uma, outfit, or style.');
         return without ? { ...requirement, exclude: true } : requirement;
     });
     const included = requirements.filter(slot => !slot.exclude);

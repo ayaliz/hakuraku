@@ -10,6 +10,7 @@ import { calculateRaceDistance } from "../../../../components/RaceDataPresenter/
 import { hasLowHpNegativeSpurtSuspicion } from "../../../../components/RaceDataPresenter/components/CharaList/utils";
 import { getSkillDef } from "../../../../components/RaceReplay/utils/SkillDataUtils";
 import { getSelfHpDrainEstimate } from "../../../../components/RaceReplay/utils/selfHpDrainUtils";
+import { computeSkillActivationChance, isGuaranteedSkillActivation } from "../../../../data/skillUtils";
 
 const FULL_SPURT_SPEED_TOLERANCE = 0.05;
 
@@ -346,27 +347,15 @@ export const computeHpSpurtStats = (
                 }
             }
 
-            // Calculate activation chance for this run
+            // Calculate activation chance for this run (with 1200 Wit overcap halving)
             const wiz = trainedChara.wiz ?? 300;
             const motivation = charaData.motivation ?? 3;
-            // Mood multipliers: 5=Great(1.04), 4=Good(1.02), 3=Normal(1.0), 2=Bad(0.98), 1=Awful(0.96)
-            const moodMultipliers: Record<number, number> = { 5: 1.04, 4: 1.02, 3: 1.0, 2: 0.98, 1: 0.96 };
-            const moodMult = moodMultipliers[motivation] ?? 1.0;
-            const baseWiz = wiz * moodMult;
-            const activationChance = Math.max(100 - 9000 / baseWiz, 20) / 100;
+            const activationChance = computeSkillActivationChance(wiz, motivation);
 
             activatedIds.forEach(skillId => {
                 currentStats.skillActivationCounts[skillId] = (currentStats.skillActivationCounts[skillId] || 0) + 1;
 
-                // Normalized Calculation
-                const isUnique = skillId >= 100000 && skillId < 200000;
-                const def = getSkillDef(skillId);
-                const isPassive = def?.conditionGroups?.some((group: any) =>
-                    group.effects?.some((effect: any) =>
-                        [1, 2, 3, 4, 5].includes(effect.type)
-                    )
-                );
-                const isGuaranteed = isUnique || isPassive;
+                const isGuaranteed = isGuaranteedSkillActivation(skillId);
 
                 const valueToAdd = (isGuaranteed || activationChance <= 0) ? 1 : (1 / activationChance);
                 currentStats.normalizedSkillActivationCounts[skillId] = (currentStats.normalizedSkillActivationCounts[skillId] || 0) + valueToAdd;

@@ -9,25 +9,28 @@
 
 .sbm-label-course {
     position: absolute;
-    top: 24px;
+    top: var(--sbm-label-space, 34px);
     height: 40px;
     width: 100%;
+    padding-right: 6px;
     display: flex;
     align-items: center;
-    justify-content: center;
+    justify-content: flex-end;
 }
 
 .sbm-label-pos {
     position: absolute;
-    top: 86px;
+    top: calc(var(--sbm-label-space, 34px) + 62px + var(--sbm-segment-label-space, 18px));
     height: 14px;
     width: 100%;
+    padding-right: 6px;
     display: flex;
     align-items: center;
-    justify-content: center;
+    justify-content: flex-end;
 }
 
 .sbm-visualizer {
+    min-width: 0;
     flex-grow: 1;
     display: flex;
     flex-direction: column;
@@ -43,7 +46,7 @@
     position: relative;
     height: 40px;
     width: 100%;
-    margin-top: 24px;
+    margin-top: var(--sbm-label-space, 28px);
     margin-bottom: 0;
     display: block;
 }
@@ -63,6 +66,7 @@
 }
 
 .sbm-marker-text {
+    white-space: nowrap;
     position: absolute;
     top: -14px;
     transform: translateX(-50%);
@@ -78,6 +82,7 @@
 }
 
 .sbm-slope-text {
+    white-space: nowrap;
     position: absolute;
     top: -26px;
     transform: translateX(-50%);
@@ -91,6 +96,7 @@
 }
 
 .sbm-segments-bar {
+    position: relative;
     width: 100%;
     height: 22px;
     display: flex;
@@ -104,18 +110,32 @@
     font-size: 0.65em;
     font-weight: 700;
     color: rgba(0, 0, 0, 0.55);
-    position: relative;
+    position: absolute;
     overflow: hidden;
 }
 
 .sbm-segment-label {
     position: absolute;
-    top: 11px;
-    transform: translate(-50%, -50%);
-    font-size: 0.55em;
-    color: rgba(0, 0, 0, 0.6);
+    transform: translateX(-50%);
+    font-size: 10px;
+    line-height: 12px;
+    white-space: nowrap;
+    color: var(--text-muted, #9ca3af);
     z-index: 10;
     font-weight: 700;
+}
+
+.sbm-segment-distances {
+    position: relative;
+    width: 100%;
+}
+
+.sbm-segment-distance-tick {
+    position: absolute;
+    top: 0;
+    width: 1px;
+    background: var(--text-muted, #9ca3af);
+    opacity: 0.5;
 }
 
 .sbm-pos-container {
@@ -139,7 +159,7 @@
 
 .sbm-highlight-box {
     position: absolute;
-    top: 24px;
+    top: var(--sbm-label-space, 28px);
     bottom: 0;
     min-width: 4px;
     border: 2px solid rgba(101, 210, 131, 1);
@@ -159,7 +179,7 @@
     align-items: center;
     gap: 12px;
     padding: 6px 24px;
-    border-bottom: 1px solid var(--border-color, #e5e7eb);
+    border-bottom: 1px solid var(--haku-border, rgba(255, 255, 255, 0.08));
 }
 
 .sbm-item-left {
@@ -208,7 +228,7 @@
     font-size: 10px;
     display: inline-block;
     padding: 2px;
-    background-color: #eee;
+    background-color: var(--haku-bg-3, #343a40);
     border-radius: 2px;
     cursor: help;
 }
@@ -240,7 +260,8 @@
 .sbm-item-track-bg {
     width: 100%;
     height: 10px;
-    background-color: var(--bg-tertiary, #e5e7eb);
+    background-color: #1b222c;
+    border-radius: 3px;
     position: relative;
 }
 
@@ -254,7 +275,13 @@
     padding: 8px 24px;
     display: flex;
     gap: 12px;
-    border-bottom: 1px solid var(--border-color, #dee2e6);
+    border-bottom: 1px solid var(--haku-border, rgba(255, 255, 255, 0.1));
+}
+
+.sbm-distance-markers {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
 }
 
 .sbm-item-info {

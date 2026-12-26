@@ -1,4 +1,4 @@
-import GameDataLoader from "./GameDataLoader";
+import { getCourseAptitudeFilters } from "./RaceConditions";
 import UMDatabaseWrapper from "./UMDatabaseWrapper";
 import { hydrateCompactRaceHorseData } from "./TrainedCharaData";
 import { normalizeSeasonValue } from "../utils/season";
@@ -23,6 +23,37 @@ export type ParsedStandardRaceJson = {
 
 export function hasHorseActVersionKey(json: any): boolean {
     return Boolean(json && typeof json === "object" && Object.prototype.hasOwnProperty.call(json, "horseACT_version"));
+}
+
+export function parseRaceFileText(rawText: string): any {
+    const trimmed = rawText.replace(/^\uFEFF/, "").trim();
+    try {
+        return JSON.parse(trimmed);
+    } catch (jsonError) {
+        // Support legacy 2- or 3-line Hakuraku .txt race exports:
+        //   Line 1: race_horse_data_array JSON array
+        //   Line 2: base64 race_scenario string
+        //   Line 3 (optional): track conditions JSON ({ season, weather, ground_condition, ... })
+        const lines = trimmed.split(/\r?\n/).map(line => line.trim()).filter(Boolean);
+        if (lines.length >= 2 && lines.length <= 3 && lines[0].startsWith("[")) {
+            const horseArray = JSON.parse(lines[0]);
+            if (Array.isArray(horseArray) && horseArray.length > 0) {
+                let meta: Record<string, unknown> = {};
+                if (lines[2]?.startsWith("{")) {
+                    const parsedMeta = JSON.parse(lines[2]);
+                    if (parsedMeta && typeof parsedMeta === "object" && !Array.isArray(parsedMeta)) {
+                        meta = parsedMeta as Record<string, unknown>;
+                    }
+                }
+                return {
+                    ...meta,
+                    race_horse_data_array: horseArray,
+                    race_scenario: lines[1],
+                };
+            }
+        }
+        throw jsonError;
+    }
 }
 
 export function normalizeRaceJsonInput(json: any): any {
@@ -102,15 +133,7 @@ function getPlayerIndices(playerMembers: any): Set<number> {
     return indices;
 }
 
-function getCourseAptitudeFilters(courseId: number | undefined): { ground: number; distance: number } | null {
-    if (!courseId) return null;
-    const course = (GameDataLoader.courseData as Record<string, any>)[String(courseId)];
-    if (!course) return null;
-    const ground = course.surface as number;
-    const m = course.distance as number;
-    const distance = m <= 1400 ? 1 : m <= 1800 ? 2 : m <= 2400 ? 3 : 4;
-    return { ground, distance };
-}
+
 
 function parseParentFactorArray(factorArray: any): { id: number, level: number }[] {
     if (!Array.isArray(factorArray)) return [];
@@ -314,7 +337,7 @@ function readRandomSeed(json: any): number | undefined {
 function parseActFormatRaceJson(json: any): ParsedStandardRaceJson | { error: string } {
     const raceHorseArray = json["<RaceHorse>k__BackingField"] ?? json.raceHorse;
     if (!Array.isArray(raceHorseArray)) {
-        return { error: "Could not find raceHorse in JSON" };
+        return { error: "Could not find race uma data in this JSON file." };
     }
 
     const courseSet = json["<RaceCourseSet>k__BackingField"] ?? json.raceCourseSet;
@@ -360,11 +383,11 @@ function parseActFormatRaceJson(json: any): ParsedStandardRaceJson | { error: st
         })
         .filter((data: any) => data !== null);
 
-    if (horseInfo.length === 0) return { error: "No Uma data found in _responseHorseData fields" };
+    if (horseInfo.length === 0) return { error: "No valid uma entries found in this JSON file." };
 
     const raceScenario = json["<SimDataBase64>k__BackingField"] ?? json.simDataBase64;
     if (typeof raceScenario !== "string" || !raceScenario) {
-        return { error: "Could not find simDataBase64 in JSON" };
+        return { error: "Could not find replay data in this JSON file." };
     }
 
     const playerMembers = json["<PlayerTeamMemberArray>k__BackingField"] ?? json.playerTeamMemberArray;
@@ -392,9 +415,9 @@ function parseActFormatRaceJson(json: any): ParsedStandardRaceJson | { error: st
 function parseApiFormatRaceJson(json: any, options?: { fileName?: string }): ParsedStandardRaceJson | { error: string } {
     try {
         const rawHorses = json["race_horse_data_array"] ?? json["raceHorseDataArray"];
-        if (!Array.isArray(rawHorses)) return { error: "Could not find race_horse_data_array in JSON" };
+        if (!Array.isArray(rawHorses)) return { error: "Could not find race uma data in this JSON file." };
         const raceScenario = json["race_scenario"] ?? json["raceScenario"];
-        if (typeof raceScenario !== "string" || !raceScenario) return { error: "Could not find race_scenario in JSON" };
+        if (typeof raceScenario !== "string" || !raceScenario) return { error: "Could not find replay data in this JSON file." };
 
         const trainedCharas = json["trained_chara_array"] || json["trainedCharaArray"] || [];
         const courseSet = json["race_course_set"] || json["raceCourseSet"] || json["RaceCourseSet"];
@@ -434,7 +457,7 @@ function parseApiFormatRaceJson(json: any, options?: { fileName?: string }): Par
             };
         }).filter((horse: any) => horse !== null);
 
-        if (horseInfo.length === 0) return { error: "No Uma data found in race_horse_data_array" };
+        if (horseInfo.length === 0) return { error: "No valid uma entries found in this JSON file." };
 
         const playerMembers = json["player_team_member_array"] ?? json["playerTeamMemberArray"] ?? json["PlayerTeamMemberArray"];
         return {
@@ -457,7 +480,7 @@ function parseApiFormatRaceJson(json: any, options?: { fileName?: string }): Par
             deckByViewerAndCard,
         };
     } catch (err: any) {
-        return { error: `Failed to parse API format race JSON: ${err.message}` };
+        return { error: `Failed to parse race JSON: ${err.message}` };
     }
 }
 
@@ -472,5 +495,5 @@ export function parseStandardRaceJson(rawJson: any, options?: { fileName?: strin
     if ((json?.["<SimDataBase64>k__BackingField"] ?? json?.simDataBase64) && (Array.isArray(json?.["<RaceHorse>k__BackingField"]) || Array.isArray(json?.raceHorse))) {
         return parseActFormatRaceJson(json);
     }
-    return { error: "Could not find raceHorse or race_horse_data_array in JSON" };
+    return { error: "Could not find race uma data in this JSON file." };
 }

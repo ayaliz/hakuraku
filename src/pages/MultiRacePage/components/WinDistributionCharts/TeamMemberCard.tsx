@@ -3,6 +3,7 @@ import { STRATEGY_COLORS, STRATEGY_NAMES } from "./constants";
 import type { HorseEntry, SkillStats } from "../../types";
 import AssetLoader from "../../../../data/AssetLoader";
 import UMDatabaseWrapper from "../../../../data/UMDatabaseWrapper";
+import { computeSkillPoints } from "../../../../data/skillPoints";
 import { getSkillIconUrl } from "../../../../data/skillIcons";
 import { useRaceTeam } from "../../../../features/umalogs/api/useRaceTeam";
 import { getRankIcon } from "../../../../components/RaceDataPresenter/components/CharaList/rankUtils";
@@ -72,25 +73,7 @@ export const TeamMemberCard: React.FC<TeamMemberCardProps> = ({ horse, skillStat
     const styleIconStrategy = aptitudeStrategy ?? profileHorse.strategy;
     const styleIcon = AssetLoader.getStatIcon(styleIconName[styleIconStrategy] ?? "front");
 
-    const totalSkillPoints = useMemo(() => {
-        let total = 0;
-        for (const skillId of profileHorse.learnedSkillIds) {
-            const base = UMDatabaseWrapper.skillNeedPoints[skillId] ?? 0;
-            let upgrade = 0;
-            if (UMDatabaseWrapper.skills[skillId]?.rarity === 2) {
-                const lastDigit = skillId % 10;
-                const flippedId = lastDigit === 1 ? skillId + 1 : skillId - 1;
-                upgrade = UMDatabaseWrapper.skillNeedPoints[flippedId] ?? 0;
-            } else if (UMDatabaseWrapper.skills[skillId]?.rarity === 1 && skillId % 10 === 1) {
-                const pairedId = skillId + 1;
-                if (UMDatabaseWrapper.skills[pairedId]?.rarity === 1) {
-                    upgrade = UMDatabaseWrapper.skillNeedPoints[pairedId] ?? 0;
-                }
-            }
-            total += base + upgrade;
-        }
-        return total;
-    }, [profileHorse.learnedSkillIds]);
+    const totalSkillPoints = useMemo(() => computeSkillPoints(profileHorse.learnedSkillIds), [profileHorse.learnedSkillIds]);
 
     const getSkillName = (id: number) =>
         skillStats.get(id)?.skillName ?? UMDatabaseWrapper.skillNameWithEnglishFallback(id);
@@ -253,7 +236,7 @@ export const TeamMemberCard: React.FC<TeamMemberCardProps> = ({ horse, skillStat
                 </span>
                 <span className="fup-teammate-rank">
                     <img src={teammateRank.icon} alt={teammateRank.name} className="fup-rank-icon--sm" />
-                    <span>{teammate.rankScore.toLocaleString()}</span>
+                    <span>{teammate.rankScore.toLocaleString('en-US')}</span>
                 </span>
             </button>
         );
@@ -274,7 +257,7 @@ export const TeamMemberCard: React.FC<TeamMemberCardProps> = ({ horse, skillStat
                 <div className="fastest-card-value-row">
                     <img src={getRankIcon(horse.rankScore).icon} alt={getRankIcon(horse.rankScore).name} className="fup-rank-icon--sm" />
                     <div className="fastest-card-time">
-                        {horse.rankScore.toLocaleString()}
+                        {horse.rankScore.toLocaleString('en-US')}
                     </div>
                 </div>
                 <div className="fastest-card-hint">Click for full profile</div>
@@ -298,9 +281,9 @@ export const TeamMemberCard: React.FC<TeamMemberCardProps> = ({ horse, skillStat
                                 <div className="fup-identity-info">
                                     <div className="fup-rank-row">
                                         <img src={rankInfo.icon} alt={rankInfo.name} className="fup-rank-icon--md" />
-                                        <span className="fup-rank-score">{profileHorse.rankScore.toLocaleString()}</span>
+                                        <span className="fup-rank-score">{profileHorse.rankScore.toLocaleString('en-US')}</span>
                                     </div>
-                                    <div className="fup-training-wins">Career mode wins: {profileHorse.careerWinCount.toLocaleString()}</div>
+                                    <div className="fup-training-wins">Career mode wins: {profileHorse.careerWinCount.toLocaleString('en-US')}</div>
                                     {profileHorse.isDebuffer && <div className="fup-debuffer-label">Debuffer</div>}
                                     {onViewReplays && (
                                         <button type="button" className="fup-replays-btn" onClick={handleViewReplays}>
@@ -310,7 +293,7 @@ export const TeamMemberCard: React.FC<TeamMemberCardProps> = ({ horse, skillStat
                                 </div>
                                 {(teammates.length > 0 || isLoadingTeamHorses) && (
                                     <div className="fup-teammates-panel">
-                                        <div className="fup-teammates-title">Team mates</div>
+                                        <div className="fup-teammates-title">Teammates</div>
                                         {teamOptions && teamOptions.length > 1 && (
                                             <div className="tcp-rep-team-select">
                                                 <TeamSampleSelect
@@ -323,7 +306,7 @@ export const TeamMemberCard: React.FC<TeamMemberCardProps> = ({ horse, skillStat
                                             </div>
                                         )}
                                         {isLoadingTeamHorses && teammates.length === 0 ? (
-                                            <div className="fup-teammates-loading">Loading team mates...</div>
+                                            <div className="fup-teammates-loading">Loading teammates...</div>
                                         ) : (
                                             <div className="fup-teammates">
                                                 {teammates.map(renderTeammateButton)}

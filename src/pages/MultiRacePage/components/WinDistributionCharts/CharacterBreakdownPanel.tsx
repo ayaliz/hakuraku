@@ -34,6 +34,7 @@ export interface CharacterBreakdownPanelProps {
     /** Display distinct-player counts without changing simulation win-rate denominators. */
     playerCounts?: Record<string, number>;
     playerCountDescription?: string;
+    tooltip?: string;
     onSelectCharacter?: (key: string) => void;
     umaUsageView?: React.ReactNode;
     umaUsagePreview?: React.ReactNode;
@@ -55,7 +56,8 @@ export function CharacterBreakdownPanel({
     populationLabel = "Population",
     shareLabel = "Pop%",
     playerCounts,
-    playerCountDescription = "Distinct players with at least one simulated team containing this Uma in this style. Each player is counted once.",
+    playerCountDescription = "Unique players with at least one team containing this uma in this style.",
+    tooltip = "11.1% win rate is average (1 in 9).",
     onSelectCharacter,
     umaUsageView,
     umaUsagePreview,
@@ -255,7 +257,7 @@ export function CharacterBreakdownPanel({
                         <div className="sa-sb-bar-fill sa-sb-bar-fill--pick" style={{ width: `${(playerCounts ? (playerCounts[c.key] ?? 0) / maxPlayers : c.popPct / maxP) * 100}%` }} />
                     </div>
                     <div className="sa-sb-value sa-sb-value--pick ca-bar-value-wide">
-                        {playerCounts ? `${(playerCounts[c.key] ?? 0).toLocaleString('en-US')} Players` : <>{c.popPct.toFixed(1)}% <span className="ca-abs-count">({c.appsCount})</span></>}
+                        {playerCounts ? (() => { const count = playerCounts[c.key] ?? 0; return `${count.toLocaleString('en-US')} ${count === 1 ? 'player' : 'players'}`; })() : <>{c.popPct.toFixed(1)}% <span className="ca-abs-count">({c.appsCount})</span></>}
                     </div>
                 </div>
             </div>
@@ -291,7 +293,7 @@ export function CharacterBreakdownPanel({
                     {title}{" "}
                     <InfoTooltip
                         id={`${title.toLowerCase().replace(/[^a-z0-9]+/g, "-")}-info`}
-                        tip="11.11% win% is average."
+                        tip={tooltip}
                     />
                 </span>
                 <div className="ca-sort-toggle">
@@ -309,7 +311,7 @@ export function CharacterBreakdownPanel({
                         className={`ca-sort-btn${sortMode === "uma" ? " ca-sort-btn--active" : ""}`}
                         aria-pressed={sortMode === "uma"}
                         onClick={() => setSortMode("uma")}>
-                        By Uma
+                        By uma
                     </button>}
                 </div>
             </div>
@@ -337,7 +339,7 @@ export function CharacterBreakdownPanel({
                                 <button
                                     className={`ca-sort-btn${fullDataSort === "pop" ? " ca-sort-btn--active" : ""}`}
                                     onClick={() => setFullDataSort("pop")}>
-                                    By {populationLabel}
+                                    {playerCounts ? "Most used" : <>By {populationLabel}</>}
                                 </button>
                                 <button
                                     className={`ca-sort-btn${fullDataSort === "winRate" ? " ca-sort-btn--active" : ""}`}
@@ -348,7 +350,7 @@ export function CharacterBreakdownPanel({
                                     className={`ca-sort-btn${fullDataSort === "uma" ? " ca-sort-btn--active" : ""}`}
                                     aria-pressed={fullDataSort === "uma"}
                                     onClick={() => setFullDataSort("uma")}>
-                                    By Uma
+                                    By uma
                                 </button>}
                             </div>
                             <button className="cdt-close-btn" onClick={() => setFullDataOpen(false)}>&times;</button>

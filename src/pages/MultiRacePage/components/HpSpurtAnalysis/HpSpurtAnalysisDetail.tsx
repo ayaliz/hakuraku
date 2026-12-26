@@ -230,7 +230,7 @@ const HpSpurtAnalysisDetail: React.FC<{ stat: CharaHpSpurtStats }> = ({ stat }) 
                     <div className="hp-detail-panel__header-copy">
                         <h5 className="hp-detail-panel__title">Recovery Scenario Analysis</h5>
                         <div className="hp-detail-panel__subtitle">
-                            Each heal bucket is split by activations before the final third vs during the final third.
+                            Each heal bucket is split by activations before late-race vs during late-race.
                         </div>
                     </div>
                     <label className="hp-detail-toggle">

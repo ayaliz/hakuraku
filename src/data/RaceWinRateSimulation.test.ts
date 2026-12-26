@@ -9,6 +9,7 @@ import {
     raceWinRateBatchGates,
     raceWinRateBatchMotivations,
     raceWinRatePercent,
+    raceWinRateTeamGroups,
     rawStaminaNeededForMaxHp,
     survivalHpMargin,
     type RaceWinRateRace,
@@ -129,4 +130,17 @@ test("builds exact placement counts and prioritizes high HP milestones", () => {
     assert.deepEqual(hpRateMilestones(lowRateMargins).map(item => item.rate), [
         0.7, 0.75, 0.8, 0.85, 0.9, 0.95, 1,
     ]);
+});
+
+
+test("individual and uneven teams keep each runner in exactly one results group", () => {
+    for (const teamIndexes of [[0,1,2,3,4,5,6,7,8], [0,1,0,2,1,0,0,2,0], [0,0,0,1,1,1,2,2,2]]) {
+        const teams = [...new Set(teamIndexes)].map(i => ({ teamId: `team-${i}`, wins: i, winRate: i / 100 }));
+        const runners = teamIndexes.map((teamIndex, slot) => ({ slot, teamIndex, memberIndex: teamIndexes.slice(0, slot).filter(i => i === teamIndex).length,
+            teamId: `team-${teamIndex}`, frameOrder: slot, gateNumber: slot + 1, cardId: 100901, charaId: 1009, wins: 0, winRate: 0 }));
+        const groups = raceWinRateTeamGroups(teams, [...runners].reverse());
+        assert.equal(groups.length, teams.length);
+        assert.deepEqual(groups.flatMap(g => g.runners.map(r => r.slot)).sort((a,b) => a-b), [0,1,2,3,4,5,6,7,8]);
+        for (const group of groups) assert.deepEqual(group.runners.map(r => r.slot), runners.filter(r => r.teamIndex === group.teamIndex).map(r => r.slot));
+    }
 });

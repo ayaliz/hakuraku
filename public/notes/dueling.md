@@ -1,5 +1,7 @@
 # Dueling mechanics
 
+> **Note:** This writeup is kept up for historical purposes. The updated [mechanics document](https://docs.google.com/document/d/15VzW9W2tXBBTibBRbZ8IVpW6HaMX8H0RP03kq6Az7Xg/edit?tab=t.0#heading=h.5l523bk8k3vz) is currently the most complete and accurate resource for these mechanics.
+
 Following my recent analysis of the precise mechanics behind [spot struggle](https://hakuraku.moe/notes/spot-struggle), this article examines dueling in similar detail.
 
 The goal is to verify the community's current understanding of how duels begin and end, as well as document several less widely known behaviors, particularly the distance based exit condition.

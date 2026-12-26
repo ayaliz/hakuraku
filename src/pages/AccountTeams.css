@@ -1,0 +1,10 @@
+.account-captured-teams { display: grid; gap: 1rem; margin-top: 1rem; }
+.account-captured-team { padding: 1rem; border: 1px solid var(--bs-border-color, #425063); border-radius: .5rem; }
+.account-captured-team-heading { display: flex; align-items: center; flex-wrap: wrap; gap: .75rem; }
+.account-captured-lineup { grid-template-columns: repeat(3, minmax(0, 1fr)); margin-top: .75rem; }
+.account-captured-member-content { padding: 8px 10px 6px; }
+@media (max-width: 900px) {
+    .account-captured-lineup { grid-template-columns: 1fr; }
+    .account-captured-lineup .sim-performer-member { border-left: 0; border-top: 1px solid #344256; }
+    .account-captured-lineup .sim-performer-member:first-child { border-top: 0; }
+}

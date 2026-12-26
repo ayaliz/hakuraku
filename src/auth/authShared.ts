@@ -216,3 +216,39 @@ export type AccountVeteranRosterResponse = {
     updatedAt: string;
     veterans: unknown[];
 };
+
+export type AccountCapturedTeamMember = {
+    charaId: number;
+    cardId: number;
+    runningStyle: number;
+    displayStyle?: number;
+    rankScore: number;
+    stats: { speed: number; stamina: number; power: number; guts: number; wit: number };
+    fanCount: number;
+    aptitudes?: { turf: number; dirt: number; sprint: number; mile: number; medium: number; long: number; front: number; pace: number; late: number; end: number };
+    skills: { id: number; level: number }[];
+};
+
+export type AccountCapturedTeam = {
+    id: string;
+    cmId: string;
+    firstCapturedAt: string | null;
+    lastCapturedAt: string | null;
+    status: "awaiting-evaluation" | "published" | "benched";
+    evaluationDate: string | null;
+    evaluationRaces: number;
+    teamWins: number;
+    benchReason: string | null;
+    members: AccountCapturedTeamMember[];
+};
+
+export type AccountCapturedTeamsResponse = {
+    ok: true;
+    page: number;
+    pageSize: number;
+    total: number;
+    teams: AccountCapturedTeam[];
+    campaigns?: string[];
+    cmId?: string;
+    snapshotId?: string;
+};

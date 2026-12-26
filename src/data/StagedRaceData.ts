@@ -24,7 +24,7 @@ export function stageRaceData(payload: unknown): string {
         try {
             localStorage.setItem(key, serialized);
         } catch {
-            throw new Error("The generated race could not be passed to RaceData because browser storage is unavailable.");
+            throw new Error("Could not open the simulated race because browser storage is unavailable.");
         }
     }
     return token;

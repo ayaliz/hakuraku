@@ -162,13 +162,23 @@ export type DetailedRaceSimulationResponse = {
         horses: (DetailedHorseMetrics & { spans: RaceModeSpan[] })[];
     };
     diagnostics?: { simulationMilliseconds?: number };
-    validation?: { status: string; reasons?: { code: string; message: string }[] };
+    validation?: {
+        status: string;
+        framesMatch?: boolean;
+        resultsMatch?: boolean;
+        reasons?: { code: string; message: string }[];
+    };
 };
 
 /** Original-seed comparison status must not be confused with successful execution. */
 export function getUpstreamReplayValidationError(response: DetailedRaceSimulationResponse): string | null {
     const validation = response.validation;
     if (!validation || validation.status === 'matched') return null; // Legacy API has no validation field.
+    // Skill-event/span timing can differ even when the recorded race is reproduced.
+    // Keep those diagnostics, but accept an explicit frame AND result match.
+    // Seed, finish fingerprint and annotation structure are still checked below.
+    if (validation.status === 'mismatch'
+        && validation.framesMatch === true && validation.resultsMatch === true) return null;
     const message = ({ mismatch: 'Replay does not match this simulation.',
         input_conflict: 'Replay input contains conflicting values.',
         unsupported: 'Original replay could not be checked.',
@@ -223,7 +233,7 @@ function getReplayStructureError(
 
     if (!Number.isInteger(runnerCount) || runnerCount <= 0
         || (expectedRunnerCount !== undefined && runnerCount !== expectedRunnerCount)
-        || results.length !== runnerCount) return invalid("runner/result counts");
+        || results.length !== runnerCount) return invalid("uma/result counts");
     if (!replay.header
         || replay.header.maxLength !== 4
         || replay.header.version !== CURRENT_REPLAY_VERSION) return invalid("binary replay version");
@@ -238,7 +248,7 @@ function getReplayStructureError(
         const frame = frames[frameIndex];
         if (!isFiniteNumber(frame.time)
             || (frameIndex === 0 ? frame.time !== 0 : frame.time <= previousFrameTime)
-            || frame.horseFrame.length !== runnerCount) return invalid("frame chronology or runner data");
+            || frame.horseFrame.length !== runnerCount) return invalid("frame chronology or uma data");
         previousFrameTime = frame.time;
         for (const horse of frame.horseFrame) {
             if (!isFiniteNumber(horse.distance)
@@ -248,7 +258,7 @@ function getReplayStructureError(
                 || !isIntegerBetween(horse.temptationMode, 0, 4)
                 || !(horse.blockFrontHorseIndex === -1
                     || isIntegerBetween(horse.blockFrontHorseIndex, 0, runnerCount - 1))) {
-                return invalid("horse-frame values");
+                return invalid("uma frame data");
             }
         }
     }
@@ -266,7 +276,7 @@ function getReplayStructureError(
             || result.startDelayTime < 0 || result.startDelayTime > 1
             || !isFiniteNumber(result.lastSpurtStartDistance)
             || !isIntegerBetween(result.runningStyle, 1, 4)
-            || !isIntegerBetween(result.defeat, 0, 14)) return invalid("horse-result values");
+            || !isIntegerBetween(result.defeat, 0, 14)) return invalid("uma result data");
     }
     const byFinishOrder = [...results].sort((left, right) => left.finishOrder - right.finishOrder);
     if (byFinishOrder[0].finishDiffTime !== 0
@@ -340,7 +350,7 @@ function getDetailedAnnotationsError(
     response: DetailedRaceSimulationResponse,
     replay: RaceSimulateData,
 ): string | null {
-    const invalid = (detail: string) => `The simulator annotations violate schema 7 (${detail}).`;
+    const invalid = (detail: string) => `The simulator returned invalid detailed data (${detail}).`;
     const annotations = response.annotations;
     const runnerCount = replay.horseNum;
     const horizon = replay.frame.at(-1)!.time;
@@ -360,7 +370,7 @@ function getDetailedAnnotationsError(
     if (!Array.isArray(annotations.horses)
         || annotations.horses.length !== runnerCount
         || annotations.horses.some((horse, index) => horse.horseIndex !== index)) {
-        return invalid("horse ordering");
+        return invalid("uma ordering");
     }
 
     const requiredArrayFields = [
@@ -378,7 +388,7 @@ function getDetailedAnnotationsError(
         "hpSkillApplications",
     ] as const;
     for (const horse of annotations.horses) {
-        if (requiredArrayFields.some(field => !Array.isArray(horse[field]))) return invalid("missing horse arrays");
+        if (requiredArrayFields.some(field => !Array.isArray(horse[field]))) return invalid("missing uma data");
         if (horse.targetSpeeds!.length !== annotations.sampleTimes.length
             || horse.accelerationRates!.length !== annotations.sampleTimes.length
             || horse.targetSpeeds!.some(value => !isFiniteNumber(value))
@@ -392,7 +402,7 @@ function getDetailedAnnotationsError(
             || typeof horse.lostStartAccelerationFrame !== "boolean"
             || !nullableFinite(horse.finishDistanceToPrevious)
             || (horse.finishDistanceToPrevious !== null && horse.finishDistanceToPrevious! < 0)) {
-            return invalid("horse metrics");
+            return invalid("uma metrics");
         }
         const exhaustionTimeValid = nullableFinite(horse.hpExhaustedTime);
         const exhaustionDistanceValid = nullableFinite(horse.hpExhaustedDistance);
@@ -515,14 +525,14 @@ export function getDetailedRaceReplacementError(
         return `The simulator returned seed ${response.seed} instead of the recorded seed ${expectedSeed}.`;
     }
     if (typeof response.engineBuild !== "string" || !response.engineBuild.trim()) {
-        return "The simulator did not identify its engine build.";
+        return "The simulator returned an incomplete response.";
     }
 
     const recordedResults = recorded.horseResult ?? [];
     const detailedResults = detailed.horseResult ?? [];
     const runnerCount = recordedResults.length;
     if (runnerCount === 0 || detailedResults.length !== runnerCount) {
-        return "The simulator returned a different runner field from the recorded race.";
+        return "The simulator returned a different uma field from the recorded race.";
     }
     const recordedStructureError = getReplayStructureError(recorded, "recorded race", runnerCount);
     if (recordedStructureError) return recordedStructureError;
@@ -574,7 +584,7 @@ export function getDetailedRaceWhatIfError(
 ): string | null {
     if (!recorded) return "The recorded replay is unavailable for comparison.";
     if (!Number.isInteger(expectedSeed) || expectedSeed < -2147483648 || expectedSeed > 2147483647) {
-        return "The requested what-if race has an invalid random seed.";
+        return "The requested rerun has an invalid random seed.";
     }
     if (!Number.isInteger(response.seed)
         || response.seed < -2147483648 || response.seed > 2147483647
@@ -582,12 +592,12 @@ export function getDetailedRaceWhatIfError(
         return `The simulator returned seed ${response.seed} instead of the requested seed ${expectedSeed}.`;
     }
     if (typeof response.engineBuild !== "string" || !response.engineBuild.trim()) {
-        return "The simulator did not identify its engine build.";
+        return "The simulator returned an incomplete response.";
     }
 
     const runnerCount = recorded.horseResult?.length ?? 0;
     if (runnerCount === 0 || (detailed.horseResult?.length ?? 0) !== runnerCount) {
-        return "The simulator returned a different runner field from the recorded race.";
+        return "The simulator returned a different uma field from the recorded race.";
     }
     const recordedStructureError = getReplayStructureError(recorded, "recorded race", runnerCount);
     if (recordedStructureError) return recordedStructureError;
@@ -676,7 +686,7 @@ export async function readDetailedRaceSimulationResponse(
     if (!response.ok) {
         throw new Error(await response.text().catch(() => "") || `HTTP ${response.status}`);
     }
-    if (!response.body) throw new Error("The simulator returned an empty event stream.");
+    if (!response.body) throw new Error("The simulator connection ended before returning a result.");
 
     const reader = response.body.getReader();
     const decoder = new TextDecoder();
@@ -734,7 +744,7 @@ export async function readDetailedRaceSimulationResponse(
             break;
         }
     }
-    if (!result) throw new Error("The simulator event stream ended before returning a result.");
+    if (!result) throw new Error("The simulator connection ended before returning a result.");
     await reader.cancel().catch(() => undefined);
     return result;
 }
@@ -854,21 +864,28 @@ export function buildAuthoritativeModeEvents(
     const result: Record<number, RaceModeEvent[]> = {};
     for (const horse of response.annotations.horses ?? []) {
         const events: RaceModeEvent[] = [];
+        const lastByMode = new Map<string, RaceModeEvent>();
         for (const span of horse.spans ?? []) {
             for (const [flagName, flag] of Object.entries(response.annotations.flags ?? {})) {
                 const name = LABELS[flagName];
                 if (!name || !(span.mask & flag)) continue;
-                const previous = events[events.length - 1];
-                if (previous?.name === name && previous.phase === span.phase
+                // Other simultaneously active modes may be interleaved in events.
+                // Merge against this mode's last interval, not the last event overall.
+                const previous = lastByMode.get(name);
+                // Only downhill needs phase subdivisions for pre-late/late HP totals.
+                // Crossing a race phase does not itself end Spot Struggle or other modes.
+                if (previous && (name !== "Downhill Mode" || previous.phase === span.phase)
                     && Math.abs(previous.time + previous.duration - span.startTime) < 0.001) {
                     previous.duration = span.endTime - previous.time;
                 } else {
-                    events.push({
+                    const event: RaceModeEvent = {
                         time: span.startTime,
                         duration: Math.max(0, span.endTime - span.startTime),
                         name,
                         phase: span.phase,
-                    });
+                    };
+                    events.push(event);
+                    lastByMode.set(name, event);
                 }
             }
         }
